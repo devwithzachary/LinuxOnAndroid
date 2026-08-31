@@ -1,9 +1,13 @@
 package com.devwithzachary.completelinuxinstaller.model
 
+import com.devwithzachary.completelinuxinstaller.model.software.INITD_VERSION
 import com.devwithzachary.completelinuxinstaller.model.software.SoftwareRecipeCatalog
+import com.devwithzachary.completelinuxinstaller.model.software.buildInitdInstallCommand
+import com.devwithzachary.completelinuxinstaller.model.software.buildInitdShim
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -13,7 +17,7 @@ class SoftwarePackageTest {
     fun testGetPresets_returnsNonEmptyList() {
         val presets = SoftwarePackage.getPresets()
         assertTrue("Preset package list should not be empty", presets.isNotEmpty())
-        assertEquals(36, presets.size)
+        assertEquals(37, presets.size)
     }
 
     @Test
@@ -282,5 +286,113 @@ class SoftwarePackageTest {
         } finally {
             tempDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun testPreset_initd_service_manager_pinsVersionAndHashes() {
+        val recipe = SoftwareRecipeCatalog.getById("initd_service_manager")
+        assertNotNull("initd_service_manager recipe must exist", recipe)
+        val initd = recipe!!
+        val cmd = buildInitdInstallCommand(PackageManagerType.APT)
+        assertNotNull("initd must install on APT distros", cmd)
+        cmd?.let {
+            assertTrue(
+                "installCommand must pin the release tag and asset version",
+                it.contains("releases/download/$INITD_VERSION/initd-v$INITD_VERSION-linux-")
+            )
+            assertTrue(
+                "installCommand must contain the amd64 SHA256 hash",
+                it.contains("0dcd1f33ee224ab1f70d264db9378c434cde9bd8c82abba4009e008c5d85c801")
+            )
+            assertTrue(
+                "installCommand must contain the arm64 SHA256 hash",
+                it.contains("0484f46990bf48b7b46223064d79c029d2a6789aa24e7fd7b82efea0e3d4634e")
+            )
+            assertTrue("installCommand must verify SHA256 with sha256sum -c", it.contains("sha256sum -c"))
+            assertTrue("installCommand must install initd to /usr/local/lib/initd/initd", it.contains("/usr/local/lib/initd/initd"))
+            assertTrue("installCommand must install systemctl client to /usr/local/lib/initd/systemctl", it.contains("/usr/local/lib/initd/systemctl"))
+            assertTrue("installCommand must create /usr/local/bin before writing the shim", it.contains("/usr/local/bin"))
+            assertFalse("installCommand must not ship a session hook (the shim starts the daemon lazily)", it.contains("/etc/profile.d"))
+            assertTrue("installCommand must guard armv7 with uname -m arch check", it.contains("uname -m"))
+            assertTrue("installCommand must reject non-arm64/amd64 architectures", it.contains("x86_64"))
+            assertTrue("installCommand must use python3 to extract the zip (unzip absent in ubuntu base)", it.contains("python3 -m zipfile"))
+            assertTrue("installCommand must back up the original systemctl stub", it.contains("systemctl.loa-stub"))
+        }
+        assertEquals(
+            "expectedBinaries must match installed artifacts",
+            setOf(
+                "usr/local/lib/initd/initd",
+                "usr/local/lib/initd/systemctl",
+                "usr/local/bin/systemctl",
+                "usr/bin/systemctl"
+            ),
+            initd.expectedBinaries.toSet()
+        )
+        assertEquals("systemctl list-units", initd.toSoftwarePackage().launchCommand)
+    }
+
+    @Test
+    fun testPreset_initd_hiddenOnDistrosWithNativeServiceManagers() {
+        val pkg = SoftwarePackage.getPresets().find { it.id == "initd_service_manager" }
+        assertNotNull("initd_service_manager preset must be registered in SoftwareRecipeCatalog", pkg)
+        pkg?.let {
+            assertTrue("initd must be hidden on Alpine (OpenRC)", "alpine_3_24" in it.unsupportedDistros)
+            assertTrue("initd must be hidden on Void (runit)", "void_rolling" in it.unsupportedDistros)
+            assertEquals("initd must stay visible on Debian-family distros", 2, it.unsupportedDistros.size)
+            assertEquals(SoftwareCategory.UTILITIES, it.category)
+            assertEquals("Tune", it.iconName)
+        }
+    }
+
+    @Test
+    fun testBuildInitdInstallCommand_bootstrapsWithEachSupportedPackageManager() {
+        val aptCmd = buildInitdInstallCommand(PackageManagerType.APT)
+        assertNotNull("initd must support APT distros", aptCmd)
+        assertTrue("APT bootstrap must install curl non-interactively", aptCmd!!.contains("apt-get install -y"))
+        assertTrue("APT bootstrap must be non-interactive", aptCmd.contains("DEBIAN_FRONTEND=noninteractive"))
+        assertTrue("APT bootstrap must repair an interrupted dpkg state", aptCmd.contains("dpkg --configure -a"))
+
+        val dnfCmd = buildInitdInstallCommand(PackageManagerType.DNF)
+        assertNotNull("initd must support DNF distros", dnfCmd)
+        assertTrue("DNF bootstrap must use dnf", dnfCmd!!.contains("dnf install -y"))
+
+        val pacmanCmd = buildInitdInstallCommand(PackageManagerType.PACMAN)
+        assertNotNull("initd must support Pacman distros", pacmanCmd)
+        assertTrue("Pacman bootstrap must use pacman", pacmanCmd!!.contains("pacman -Sy --noconfirm"))
+
+        assertNull("initd must not install on APK distros", buildInitdInstallCommand(PackageManagerType.APK))
+        assertNull("initd must not install on XBPS distros", buildInitdInstallCommand(PackageManagerType.XBPS))
+    }
+
+    @Test
+    fun testPreset_initd_shimInterceptsReboot() {
+        val shim = buildInitdShim()
+        assertTrue("shim must intercept reboot", shim.contains("reboot|poweroff|halt"))
+        assertFalse("shim must be POSIX sh (no bashisms)", shim.contains("[["))
+        assertTrue("shim must be POSIX sh shebang", shim.startsWith("#!/bin/sh"))
+        assertTrue("shim must retry the daemon before giving up", shim.contains("start_daemon"))
+    }
+
+    @Test
+    fun testPreset_initd_shimNeverFakesServiceState() {
+        val shim = buildInitdShim()
+        // The whole point of #20 is that the old stub lied. The shim must not grow its
+        // own idea of "enabled" that initd never reads.
+        assertFalse("shim must not emulate enable state with .wants symlinks", shim.contains(".wants"))
+        assertFalse("shim must not emulate enable/disable", shim.contains("enable)"))
+        // daemon-reload is safe to no-op, but commands that mutate state must fail loudly.
+        assertTrue("shim must tolerate daemon-reload while the daemon is down", shim.contains("daemon-reload"))
+        assertTrue("shim must fail loudly for everything else", shim.contains("is not running"))
+    }
+
+    @Test
+    fun testPreset_initd_uninstallRestoresSystemctlStub() {
+        val pkg = SoftwarePackage.getPresets().find { it.id == "initd_service_manager" }!!
+        val uninstall = pkg.uninstallCommand
+        assertTrue("uninstall must not be blank", uninstall.isNotBlank())
+        assertFalse("uninstall must never use pkill -f", uninstall.contains("pkill -f"))
+        assertTrue("uninstall must stop the daemon", uninstall.contains("pkill -x initd"))
+        assertTrue("uninstall must restore the backed up systemctl stub", uninstall.contains("mv -f /usr/bin/systemctl.loa-stub /usr/bin/systemctl"))
+        assertTrue("uninstall must remove the installed binaries", uninstall.contains("rm -rf /usr/local/lib/initd"))
     }
 }
