@@ -19,6 +19,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FitScreen
@@ -70,6 +72,7 @@ fun DesktopTopBar(
     onToggleKeyboard: () -> Unit,
     onToggleTouchMode: () -> Unit,
     onToggleFitToScreen: () -> Unit,
+    onToggleAudioMute: () -> Unit = {},
     onChangeResolution: (DesktopResolution) -> Unit,
     onChangeUiScale: (Int) -> Unit = {},
     onSwitchUser: (String) -> Unit = {},
@@ -166,6 +169,27 @@ fun DesktopTopBar(
                             MaterialTheme.colorScheme.onSurface
                         }
                     )
+                }
+
+                if (state.isAudioEnabled) {
+                    IconButton(
+                        onClick = onToggleAudioMute,
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (state.isAudioMuted) {
+                                Icons.AutoMirrored.Rounded.VolumeOff
+                            } else {
+                                Icons.AutoMirrored.Rounded.VolumeUp
+                            },
+                            contentDescription = if (state.isAudioMuted) "Unmute Linux Audio" else "Mute Linux Audio",
+                            tint = if (state.isAudioMuted) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
+                        )
+                    }
                 }
 
                 Box {

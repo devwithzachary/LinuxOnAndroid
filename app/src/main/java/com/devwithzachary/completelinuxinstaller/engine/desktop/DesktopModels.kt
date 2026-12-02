@@ -77,5 +77,7 @@ data class DesktopUiState(
     val isAltActive: Boolean = false,
     val isShiftActive: Boolean = false,
     val isFitToScreen: Boolean = true,
-    val startupStatusMessage: String? = null
+    val startupStatusMessage: String? = null,
+    val isAudioEnabled: Boolean = true,
+    val isAudioMuted: Boolean = false
 )

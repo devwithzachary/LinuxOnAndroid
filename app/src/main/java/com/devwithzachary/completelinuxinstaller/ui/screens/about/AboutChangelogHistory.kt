@@ -21,9 +21,25 @@ data class ReleaseChangelog(
 
 val APP_CHANGELOG_HISTORY: List<ReleaseChangelog> = listOf(
     ReleaseChangelog(
+        version = "v1.10.0",
+        date = "December 2026",
+        initialExpanded = true,
+        highlights = listOf(
+            "Added an embedded Native X11 display engine as the default option for graphical desktop sessions, with live screen resizing, a visible pointer in trackpad mode, and a staged desktop startup screen.",
+            "Added bidirectional clipboard sync between Android and the Linux desktop when using Native X11.",
+            "Added audio forwarding for desktop sessions so Linux apps can play sound through your Android device speaker, with a quick mute toggle in the desktop toolbar and a setting to turn it on or off.",
+            "Improved container and desktop responsiveness across terminal and graphical sessions by speeding up Linux execution on supported devices and disabling unnecessary desktop animations.",
+            "Kept the legacy VNC display engine available as a selectable fallback under Desktop session settings.",
+            "Fixed terminal startup failures on some Android 13 devices caused by missing system graphics libraries.",
+            "Fixed an issue where pressing Enter on Samsung Keyboard and similar soft keyboards could type the previous terminal command a second time.",
+            "Fixed the bottom taskbar in Android PC Mode overlapping bottom controls after switching tabs.",
+            "Fixed physical keyboard Esc and Ctrl shortcuts not reaching terminal apps like Vim in Android PC Mode."
+        )
+    ),
+    ReleaseChangelog(
         version = "v1.9.1",
         date = "November 2026",
-        initialExpanded = true,
+        initialExpanded = false,
         highlights = listOf(
             "Updated the LinuxOnAndroid Classic app theme and default terminal color scheme to an Android green and dark forest-charcoal palette in both light and dark modes.",
             "Moved the About screen into Settings so the bottom navigation bar stays clean with four tabs: Dashboard, Terminal, Desktop, and Settings.",

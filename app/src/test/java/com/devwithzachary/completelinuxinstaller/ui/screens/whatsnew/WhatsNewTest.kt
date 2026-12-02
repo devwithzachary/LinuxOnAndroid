@@ -13,28 +13,28 @@ class WhatsNewTest {
             WhatsNewLogic.shouldAutoShowWhatsNew(
                 isEnabled = true,
                 lastSeenVersion = "",
-                currentVersionKey = "1.9.1"
+                currentVersionKey = "1.10.0"
             )
         )
         assertTrue(
             WhatsNewLogic.shouldAutoShowWhatsNew(
                 isEnabled = true,
-                lastSeenVersion = "1.9.0",
-                currentVersionKey = "1.9.1"
+                lastSeenVersion = "1.9.1",
+                currentVersionKey = "1.10.0"
             )
         )
         assertFalse(
             WhatsNewLogic.shouldAutoShowWhatsNew(
                 isEnabled = true,
-                lastSeenVersion = "1.9.1",
-                currentVersionKey = "1.9.1"
+                lastSeenVersion = "1.10.0",
+                currentVersionKey = "1.10.0"
             )
         )
         assertFalse(
             WhatsNewLogic.shouldAutoShowWhatsNew(
                 isEnabled = false,
                 lastSeenVersion = "",
-                currentVersionKey = "1.9.1"
+                currentVersionKey = "1.10.0"
             )
         )
     }
@@ -42,8 +42,8 @@ class WhatsNewTest {
     @Test
     fun testCurrentWhatsNewRelease_isComplete() {
         val release = CURRENT_WHATS_NEW_RELEASE
-        assertEquals("1.9.1", release.versionKey)
-        assertEquals("v1.9.1", release.displayVersion)
+        assertEquals("1.10.0", release.versionKey)
+        assertEquals("v1.10.0", release.displayVersion)
         assertTrue(release.headline.isNotBlank())
         assertTrue(release.subtitle.isNotBlank())
         assertEquals(4, release.features.size)

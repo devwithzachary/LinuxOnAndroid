@@ -4,6 +4,8 @@ import java.io.File
 
 object DesktopConfigHelper {
 
+    const val DEFAULT_PULSE_AUDIO_PORT = 4713
+
     fun buildStandardXstartupScript(): String {
         return """
             #!/bin/sh
@@ -501,12 +503,17 @@ object DesktopConfigHelper {
     fun buildNativeX11SessionCommand(
         displayNum: Int = 0,
         userHome: String = "/root",
-        targetUser: String = "root"
+        targetUser: String = "root",
+        audioEnabled: Boolean = true,
+        audioPort: Int = DEFAULT_PULSE_AUDIO_PORT
     ): String {
         val d = "$"
         return buildString {
             append("export DISPLAY=:$displayNum; ")
             append("_LOA_RT=\"/tmp/runtime-$targetUser\"; mkdir -p \"${d}_LOA_RT\" 2>/dev/null || true; chmod 700 \"${d}_LOA_RT\" 2>/dev/null || true; export XDG_RUNTIME_DIR=\"${d}_LOA_RT\"; ")
+            if (audioEnabled) {
+                append("export PULSE_SERVER=tcp:127.0.0.1:$audioPort; export PULSE_LATENCY_MSEC=60; ")
+            }
             append("export HOME=$userHome; ")
             append("export USER=$targetUser; ")
             append("export LOGNAME=$targetUser; ")

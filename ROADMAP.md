@@ -53,9 +53,9 @@ Focused on visual identity polish and resolving regressions reported on GitHub:
 
 Focused on closing the gap between mobile VNC and a true portable Linux workstation, while expanding distribution choices:
 
+- **Embedded Native X11 Display Engine**: Embedded `libXlorie.so` X.Org server (`:0`) with live XRandR resize, inline cursor rendering, and PRoot seccomp-bpf acceleration.
 - **Bidirectional Clipboard Sync**: Sync Android clipboard <-> X11/VNC clipboard inside the built-in `VncClient` / `DesktopScreen`.
-- **Audio Forwarding**: Optional PulseAudio / PipeWire audio streaming from the Linux container to Android (`AudioTrack` / Oboe).
-- **Hardware-Accelerated Rendering (Experimental)**: VirGL (`virgl_test_server`) / Zink support for smoother 2D/3D rendering in XFCE and desktop apps on supported Adreno/Mali GPUs.
+- **Audio Forwarding**: Optional PulseAudio audio streaming from the Linux container to Android (`AudioTrack`).
 - **Additional Desktop Environments & Mobile Scaling Presets**: Lightweight alternatives alongside XFCE4, such as **LXQt**, **MATE**, or tiling WMs (**i3** / **Openbox**) for lower-RAM devices, plus phone-friendly XFCE4 panel/DPI presets and touch ergonomics (addressing [#65](https://github.com/devwithzachary/LinuxOnAndroid/issues/65)).
 - **GNU FSDG-Compliant Distribution Support**: Add native support for FSF-endorsed libre distributions, starting with **Trisquel ARM64** (addressing [#64](https://github.com/devwithzachary/LinuxOnAndroid/issues/64)).
 - **Desktop & PC Mode Polish**: Improved physical mouse/trackpad scroll & right-click handling, external monitor DPI presets, and customizable toolbar shortcuts.

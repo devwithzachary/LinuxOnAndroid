@@ -1,10 +1,10 @@
 package com.devwithzachary.completelinuxinstaller.ui.screens.whatsnew
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BugReport
-import androidx.compose.material.icons.rounded.Build
-import androidx.compose.material.icons.rounded.Dashboard
-import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.DesktopWindows
+import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.ui.graphics.vector.ImageVector
 
 data class WhatsNewFeature(
@@ -35,52 +35,52 @@ object WhatsNewLogic {
 }
 
 val CURRENT_WHATS_NEW_RELEASE: WhatsNewRelease = WhatsNewRelease(
-    versionKey = "1.9.1",
-    displayVersion = "v1.9.1",
-    headline = "Android Green Theme, Cleaner Navigation & Key Fixes",
-    subtitle = "Welcome to LinuxOnAndroid 1.9.1! Here is what changed and what was fixed in this release.",
+    versionKey = "1.10.0",
+    displayVersion = "v1.10.0",
+    headline = "Native X11 Desktop, Audio Forwarding & Speed Boosts",
+    subtitle = "Welcome to LinuxOnAndroid 1.10.0. Here is what is new, changed, and fixed in this release.",
     features = listOf(
         WhatsNewFeature(
-            badge = "UPDATED",
-            title = "Android Green Classic Theme & Terminal Palette",
-            summary = "Updated the LinuxOnAndroid Classic app theme and the default LinuxOnAndroid terminal color scheme to an Android green and dark forest-charcoal palette in both light and dark modes.",
+            badge = "NEW",
+            title = "Native X11 Display Engine & Clipboard Sync",
+            summary = "Added an embedded Native X11 display engine as the default option for desktop sessions, bringing live resizing, a visible trackpad pointer, and two-way clipboard sync with Android.",
             stepsToFind = listOf(
-                "Open Settings -> Appearance to switch between System, Light, and Dark modes.",
-                "Turn off Dynamic Color on Android 12+ to use the updated Android green Classic palette.",
-                "Select LinuxOnAndroid under Terminal Theme to preview the forest-charcoal palette."
+                "Open the Desktop tab and keep Native X11 selected under Display Engine.",
+                "Start a session to see the staged startup screen and live resized desktop.",
+                "Copy and paste text directly between Android apps and Linux windows."
             ),
-            icon = Icons.Rounded.Palette
+            icon = Icons.Rounded.DesktopWindows
+        ),
+        WhatsNewFeature(
+            badge = "NEW",
+            title = "Desktop Audio Forwarding",
+            summary = "Linux desktop applications can now stream audio directly to your Android device speaker with a quick mute button in the top desktop toolbar.",
+            stepsToFind = listOf(
+                "Open the Desktop tab and check Audio Forwarding under Session Configuration.",
+                "Start a desktop session and play audio from any Linux app.",
+                "Tap the speaker icon in the desktop top bar to mute or unmute audio anytime."
+            ),
+            icon = Icons.AutoMirrored.Rounded.VolumeUp
         ),
         WhatsNewFeature(
             badge = "UPDATED",
-            title = "Cleaner Navigation & Dashboard Details",
-            summary = "Moved About into Settings so the bottom navigation bar stays focused on four tabs (Dashboard, Terminal, Desktop, Settings), and updated Dashboard container subtitles to show architecture and runtime info instead of repeating the distro name.",
+            title = "Faster Desktop & Container Performance",
+            summary = "Improved terminal and desktop responsiveness on supported devices by accelerating Linux execution and disabling unnecessary desktop animations.",
             stepsToFind = listOf(
-                "Use the 4-tab navigation bar to switch between Dashboard, Terminal, Desktop, and Settings.",
-                "Scroll to the bottom of Settings and tap Complete Linux Installer to open About, Credits, and Changelog.",
-                "Check container cards on the Dashboard to see architecture and runtime subtitles."
+                "Open a Terminal or Desktop session on your device.",
+                "Desktop menus, icons, and shell commands respond much faster out of the box."
             ),
-            icon = Icons.Rounded.Dashboard
+            icon = Icons.Rounded.Speed
         ),
         WhatsNewFeature(
             badge = "FIXED",
-            title = "Ubuntu 26.04 Package Upgrade Fix",
-            summary = "Fixed package upgrade and installation errors on Ubuntu 26.04 where core shell commands like mkdir and basename could fail during updates.",
+            title = "PC Mode, Keyboard & Android 13 Fixes",
+            summary = "Fixed missing system library errors on Android 13, duplicate Enter input on Samsung Keyboard, PC Mode taskbar overlap when switching tabs, and physical Esc/Ctrl keys in Vim.",
             stepsToFind = listOf(
-                "Open an existing or new Ubuntu 26.04 container.",
-                "Install packages from the Software tab or run apt-get update && apt-get upgrade in the Terminal."
+                "Open Terminal on an external keyboard in PC Mode to use Esc and Ctrl shortcuts in Vim.",
+                "Switch tabs in PC Mode without the taskbar overlapping bottom controls."
             ),
-            icon = Icons.Rounded.Build
-        ),
-        WhatsNewFeature(
-            badge = "FIXED",
-            title = "Desktop Diagnostics & Startup Hardening",
-            summary = "Graphical desktop sessions now save startup logs and include recent output in Settings debug reports, and the app stays on internal storage to prevent terminal startup linker errors.",
-            stepsToFind = listOf(
-                "Open the Desktop tab to start a graphical session and inspect ~/.vnc/vncserver_1.log if needed.",
-                "Open Settings -> Diagnostics -> Generate Debug Report to include recent desktop logs."
-            ),
-            icon = Icons.Rounded.BugReport
+            icon = Icons.Rounded.Keyboard
         )
     )
 )

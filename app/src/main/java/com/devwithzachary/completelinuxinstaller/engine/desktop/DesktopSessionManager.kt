@@ -40,11 +40,13 @@ class DesktopSessionManager(
         private const val KEY_UI_SCALE_PERCENT = "ui_scale_percent"
         private const val KEY_TOUCH_MODE = "touch_mode"
         private const val KEY_DESKTOP_BACKEND = "desktop_backend"
+        private const val KEY_AUDIO_ENABLED = "audio_enabled"
         const val DEFAULT_VNC_PORT = 5901
     }
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val savedUiScale = prefs.getInt(KEY_UI_SCALE_PERCENT, 100).coerceIn(75, 300)
+    private val savedAudioEnabled = prefs.getBoolean(KEY_AUDIO_ENABLED, true)
     private val savedTouchModeName = prefs.getString(KEY_TOUCH_MODE, DesktopTouchMode.TRACKPAD.name)
     private val initialTouchMode = try {
         DesktopTouchMode.valueOf(savedTouchModeName ?: DesktopTouchMode.TRACKPAD.name)
@@ -64,6 +66,7 @@ class DesktopSessionManager(
     private var x11ServiceConnection: ServiceConnection? = null
     private var x11ServiceBound = false
     private var activeX11SurfaceView: X11SurfaceView? = null
+    private val pulseAudioServer = PulseAudioTcpServer(DesktopConfigHelper.DEFAULT_PULSE_AUDIO_PORT)
 
     private val _x11Server = MutableStateFlow<IX11ServerInterface?>(null)
     val x11Server: StateFlow<IX11ServerInterface?> = _x11Server.asStateFlow()
@@ -75,7 +78,8 @@ class DesktopSessionManager(
             resolution = DesktopResolution.AUTO.copy(scalePercent = savedUiScale),
             uiScalePercent = savedUiScale,
             touchMode = initialTouchMode,
-            backend = initialBackend
+            backend = initialBackend,
+            isAudioEnabled = savedAudioEnabled
         )
     )
     val desktopState: StateFlow<DesktopUiState> = _desktopState.asStateFlow()
@@ -104,6 +108,7 @@ class DesktopSessionManager(
                             _desktopState.update { it.copy(sessionStatus = DesktopStatus.ERROR, errorMessage = vncState.message) }
                             _isDesktopRunning.value = false
                             if (wasRunning) {
+                                pulseAudioServer.stop()
                                 vncServerProcess?.let { proc ->
                                     if (isProcessAlive(proc)) terminateProcess(proc)
                                 }
@@ -305,6 +310,40 @@ class DesktopSessionManager(
     fun setDesktopBackend(backend: DesktopBackend) {
         prefs.edit().putString(KEY_DESKTOP_BACKEND, backend.name).apply()
         _desktopState.update { it.copy(backend = backend) }
+    }
+
+    fun setAudioEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUDIO_ENABLED, enabled).apply()
+        _desktopState.update { it.copy(isAudioEnabled = enabled) }
+        if (_desktopState.value.sessionStatus == DesktopStatus.RUNNING ||
+            _desktopState.value.sessionStatus == DesktopStatus.STARTING_SERVER
+        ) {
+            if (enabled) {
+                pulseAudioServer.start()
+                pulseAudioServer.setMuted(_desktopState.value.isAudioMuted)
+            } else {
+                pulseAudioServer.stop()
+            }
+        }
+    }
+
+    fun toggleAudioMute() {
+        val nextMuted = !_desktopState.value.isAudioMuted
+        _desktopState.update { it.copy(isAudioMuted = nextMuted) }
+        pulseAudioServer.setMuted(nextMuted)
+    }
+
+    private fun prepareAudioServerForSession(env: MutableMap<String, String>) {
+        if (_desktopState.value.isAudioEnabled) {
+            pulseAudioServer.start()
+            pulseAudioServer.setMuted(_desktopState.value.isAudioMuted)
+            env["PULSE_SERVER"] = "tcp:127.0.0.1:${DesktopConfigHelper.DEFAULT_PULSE_AUDIO_PORT}"
+            env["PULSE_LATENCY_MSEC"] = "60"
+        } else {
+            pulseAudioServer.stop()
+            env.remove("PULSE_SERVER")
+            env.remove("PULSE_LATENCY_MSEC")
+        }
     }
 
     fun attachX11SurfaceView(view: X11SurfaceView?) {
@@ -627,8 +666,14 @@ class DesktopSessionManager(
                     File(targetDir, "bin/su").exists() -> "/bin/su"
                     else -> "su"
                 }
+                val audioEnabled = _desktopState.value.isAudioEnabled
+                val audioPrefix = if (audioEnabled) {
+                    "export PULSE_SERVER=tcp:127.0.0.1:${DesktopConfigHelper.DEFAULT_PULSE_AUDIO_PORT}; export PULSE_LATENCY_MSEC=60; "
+                } else {
+                    ""
+                }
                 val fullCommand = if (loginUser != "root") {
-                    val innerCmd = "cd /home/$loginUser && export USER=$loginUser && export LOGNAME=$loginUser && export HOME=/home/$loginUser && $vncBaseCommand"
+                    val innerCmd = "cd /home/$loginUser && export USER=$loginUser && export LOGNAME=$loginUser && export HOME=/home/$loginUser && ${audioPrefix}$vncBaseCommand"
                     "$suBin -s $shellPath $loginUser -c \"$innerCmd\""
                 } else {
                     vncBaseCommand
@@ -645,7 +690,8 @@ class DesktopSessionManager(
 
                 val pb = ProcessBuilder(cmdList)
                 pb.directory(pRootEngine.tmpDir)
-                pRootEngine.applyPRootEnvironment(pb.environment(), loginUser = loginUser)
+                pRootEngine.applyPRootEnvironment(pb.environment(), loginUser = loginUser, targetRootfs = targetDir)
+                prepareAudioServerForSession(pb.environment())
                 pb.redirectErrorStream(true)
                 val proc = pb.start()
                 vncServerProcess = proc
@@ -698,6 +744,7 @@ class DesktopSessionManager(
                 Log.d(TAG, "Launch session cancelled")
             } catch (e: Exception) {
                 Log.e(TAG, "Failed starting desktop session", e)
+                pulseAudioServer.stop()
                 _desktopState.update {
                     it.copy(
                         sessionStatus = DesktopStatus.ERROR,
@@ -828,10 +875,12 @@ class DesktopSessionManager(
             }
         }
 
+        val audioEnabled = _desktopState.value.isAudioEnabled
         val x11Cmd = DesktopConfigHelper.buildNativeX11SessionCommand(
             displayNum = 0,
             userHome = userHome,
-            targetUser = loginUser
+            targetUser = loginUser,
+            audioEnabled = audioEnabled
         )
         val shellPath = when {
             File(targetDir, "usr/bin/bash").exists() || File(targetDir, "bin/bash").exists() -> "/bin/bash"
@@ -860,6 +909,7 @@ class DesktopSessionManager(
         val pb = ProcessBuilder(cmdList)
         pb.directory(pRootEngine.tmpDir)
         pRootEngine.applyPRootEnvironment(pb.environment(), loginUser = loginUser, targetRootfs = targetDir)
+        prepareAudioServerForSession(pb.environment())
         pb.redirectErrorStream(true)
         val proc = pb.start()
         vncServerProcess = proc
@@ -934,6 +984,7 @@ class DesktopSessionManager(
                 }
             }
             vncServerProcess = null
+            pulseAudioServer.stop()
             unbindX11ServerService()
             withContext(Dispatchers.IO) {
                 DesktopConfigHelper.killOrphanedDesktopProcesses()

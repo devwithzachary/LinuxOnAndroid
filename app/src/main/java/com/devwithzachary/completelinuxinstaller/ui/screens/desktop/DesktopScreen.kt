@@ -55,6 +55,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -217,6 +218,7 @@ fun DesktopScreen(
                         desktopSessionManager.setTouchMode(nextMode)
                     },
                     onToggleFitToScreen = { desktopSessionManager.toggleFitToScreen() },
+                    onToggleAudioMute = { desktopSessionManager.toggleAudioMute() },
                     onChangeResolution = { res ->
                         desktopSessionManager.setResolution(res)
                         if (state.backend == DesktopBackend.VNC) {
@@ -449,6 +451,7 @@ fun DesktopScreen(
                             onResolutionChange = { res -> desktopSessionManager.setResolution(res) },
                             onUiScaleChange = { scale -> desktopSessionManager.setUiScalePercent(scale) },
                             onTouchModeChange = { mode -> desktopSessionManager.setTouchMode(mode) },
+                            onAudioEnabledChange = { enabled -> desktopSessionManager.setAudioEnabled(enabled) },
                             onSelectUser = { user -> desktopSessionManager.setSelectedUser(user) },
                             onStartDesktop = { desktopSessionManager.startDesktopSession(currentContainer.id) },
                             onUpgradeDesktop = {
@@ -728,6 +731,7 @@ private fun DesktopLauncherSection(
     onResolutionChange: (DesktopResolution) -> Unit,
     onUiScaleChange: (Int) -> Unit = {},
     onTouchModeChange: (DesktopTouchMode) -> Unit = {},
+    onAudioEnabledChange: (Boolean) -> Unit = {},
     onSelectUser: (String) -> Unit = {},
     onStartDesktop: () -> Unit,
     onUpgradeDesktop: (() -> Unit)? = null
@@ -1064,6 +1068,47 @@ private fun DesktopLauncherSection(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+
+                // Audio Forwarding toggle
+                item { shape ->
+                    Surface(
+                        shape = shape,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "Audio Forwarding",
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                                Text(
+                                    text = "Stream Linux audio to Android speaker",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = state.isAudioEnabled,
+                                onCheckedChange = onAudioEnabledChange
+                            )
                         }
                     }
                 }

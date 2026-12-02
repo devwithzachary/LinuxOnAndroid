@@ -2,6 +2,23 @@
 
 All notable changes to the LinuxOnAndroid project will be documented in this file.
 
+## [1.10.0] - Unreleased
+
+### What's New
+- Added an embedded Native X11 display engine as the default option for graphical desktop sessions, with live screen resizing, a visible pointer in trackpad mode, and a staged desktop startup screen.
+- Added bidirectional clipboard sync between Android and the Linux desktop when using Native X11.
+- Added audio forwarding for desktop sessions so Linux apps can play sound through your Android device speaker, with a quick mute toggle in the desktop toolbar and a setting to turn it on or off.
+
+### What's Changed
+- Improved container and desktop responsiveness across terminal and graphical sessions by speeding up Linux execution on supported devices and disabling unnecessary desktop animations.
+- Kept the legacy VNC display engine available as a selectable fallback under Desktop session settings.
+
+### What's Fixed
+- Fixed terminal startup failures on some Android 13 devices caused by missing system graphics libraries.
+- Fixed an issue where pressing Enter on Samsung Keyboard and similar soft keyboards could type the previous terminal command a second time.
+- Fixed the bottom taskbar in Android PC Mode overlapping bottom controls after switching tabs.
+- Fixed physical keyboard Esc and Ctrl shortcuts not reaching terminal apps like Vim in Android PC Mode.
+
 ## [1.9.1] - 2026-11-27
 
 ### What's Changed

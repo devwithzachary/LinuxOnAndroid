@@ -147,17 +147,28 @@ class DesktopSessionManagerTest {
         val cmd = DesktopConfigHelper.buildNativeX11SessionCommand(
             displayNum = 0,
             userHome = "/home/alice",
-            targetUser = "alice"
+            targetUser = "alice",
+            audioEnabled = true
         )
         assertTrue(cmd.contains("export DISPLAY=:0;"))
         assertTrue(cmd.contains("/tmp/runtime-alice"))
         assertTrue(cmd.contains("chmod 700"))
         assertTrue(cmd.contains("export XDG_RUNTIME_DIR="))
+        assertTrue(cmd.contains("export PULSE_SERVER=tcp:127.0.0.1:${DesktopConfigHelper.DEFAULT_PULSE_AUDIO_PORT};"))
         assertTrue(cmd.contains("HOME=/home/alice"))
         assertTrue(cmd.contains("USER=alice"))
         assertTrue(cmd.contains("xstartup"))
         assertFalse("Native X11 session command must not contain single quotes (breaks su -c '...')", cmd.contains("'"))
         assertFalse("Native X11 session command must not delete /tmp/.X11-unix/X* owned by :x11", cmd.contains("/tmp/.X11-unix"))
+
+        val cmdNoAudio = DesktopConfigHelper.buildNativeX11SessionCommand(
+            displayNum = 0,
+            userHome = "/home/alice",
+            targetUser = "alice",
+            audioEnabled = false
+        )
+        assertFalse(cmdNoAudio.contains("PULSE_SERVER"))
+        assertFalse(cmdNoAudio.contains("'"))
     }
 
     @Test
