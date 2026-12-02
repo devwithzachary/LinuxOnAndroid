@@ -110,7 +110,7 @@ Builds:
     subdir: app
     sudo:
       - apt-get update
-      - apt-get install -y make gawk bison patch gcc
+      - apt-get install -y make gawk bison patch gcc libc6-dev
     gradle:
       - yes
     prebuild: sed -i -e 's/VERSION=.*;/VERSION="";/' ../external/proot/GNUmakefile
