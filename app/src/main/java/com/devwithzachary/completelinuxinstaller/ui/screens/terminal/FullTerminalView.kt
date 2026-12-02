@@ -1,6 +1,7 @@
 package com.devwithzachary.completelinuxinstaller.ui.screens.terminal
 
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Paint
 import android.os.SystemClock
@@ -54,6 +55,7 @@ import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.devwithzachary.completelinuxinstaller.MainActivity
 import com.devwithzachary.completelinuxinstaller.engine.TerminalBridge
 import com.devwithzachary.completelinuxinstaller.engine.TerminalChar
 import kotlin.math.max
@@ -190,6 +192,66 @@ fun FullTerminalView(
                 }
             } else {
                 listOf(0, 0, 0, 0)
+            }
+        }
+
+        val currentRows by rememberUpdatedState(rows)
+        val currentHasSelection by rememberUpdatedState(hasSelection)
+        val currentSelectionBounds by rememberUpdatedState(listOf(fromBufferR, fromC, toBufferR, toC))
+        val currentClipboardManager by rememberUpdatedState(clipboardManager)
+        val currentResetImeInput by rememberUpdatedState(resetImeInput)
+
+        DisposableEffect(context, terminalBridge) {
+            val mainActivity = context.findMainActivity()
+            mainActivity?.terminalKeyInterceptor = { nativeEvent ->
+                val action = TerminalHardwareKeyHandler.resolveFromNativeKeyEvent(nativeEvent)
+                if (action == TerminalHardwareKeyAction.PassThrough) {
+                    false
+                } else {
+                    if (nativeEvent.action == android.view.KeyEvent.ACTION_DOWN) {
+                        when (action) {
+                            is TerminalHardwareKeyAction.SendSequence -> {
+                                terminalBridge.sendInput(action.sequence)
+                                if (inputProcessor.lastText.isNotEmpty()) {
+                                    inputProcessor.reset()
+                                    currentResetImeInput()
+                                }
+                            }
+                            TerminalHardwareKeyAction.Copy -> {
+                                val bounds = currentSelectionBounds
+                                val text = if (currentHasSelection) {
+                                    terminalBridge.getSelectedText(bounds[0], bounds[1], bounds[2], bounds[3])
+                                } else {
+                                    terminalBridge.getScreenText()
+                                }
+                                if (text.isNotEmpty()) {
+                                    currentClipboardManager.setText(AnnotatedString(text))
+                                }
+                            }
+                            TerminalHardwareKeyAction.Paste -> {
+                                val clipText = currentClipboardManager.getText()?.text
+                                if (!clipText.isNullOrEmpty()) {
+                                    terminalBridge.pasteText(clipText)
+                                }
+                            }
+                            TerminalHardwareKeyAction.ScrollPageUp -> {
+                                terminalBridge.scrollUp(currentRows / 2)
+                            }
+                            TerminalHardwareKeyAction.ScrollPageDown -> {
+                                terminalBridge.scrollDown(currentRows / 2)
+                            }
+                            TerminalHardwareKeyAction.PassThrough -> Unit
+                        }
+                    }
+                    // Consume both ACTION_DOWN and ACTION_UP so Android/MIUI PC Mode does not
+                    // convert Escape/Back or Ctrl combos into Back navigation or focus loss.
+                    true
+                }
+            }
+            onDispose {
+                if (mainActivity?.terminalKeyInterceptor != null) {
+                    mainActivity.terminalKeyInterceptor = null
+                }
             }
         }
 
@@ -341,7 +403,7 @@ fun FullTerminalView(
                             }
                         }
                         when {
-                            isCtrlOrMeta && (event.key == Key.V || (event.isShiftPressed && event.key == Key.V)) -> {
+                            ((event.isCtrlPressed && event.isShiftPressed) || (event.isMetaPressed && !event.isCtrlPressed)) && event.key == Key.V -> {
                                 val clipText = clipboardManager.getText()?.text
                                 if (!clipText.isNullOrEmpty()) {
                                     terminalBridge.pasteText(clipText)
@@ -422,6 +484,8 @@ fun FullTerminalView(
 
                             else -> false
                         }
+                    } else if (event.type == KeyEventType.KeyUp && event.key == Key.Escape) {
+                        true
                     } else {
                         false
                     }
@@ -979,4 +1043,10 @@ private fun TerminalSelectionHandle(
             drawPath(path, color = primaryColor)
         }
     }
+}
+
+private tailrec fun Context.findMainActivity(): MainActivity? = when (this) {
+    is MainActivity -> this
+    is ContextWrapper -> baseContext.findMainActivity()
+    else -> null
 }

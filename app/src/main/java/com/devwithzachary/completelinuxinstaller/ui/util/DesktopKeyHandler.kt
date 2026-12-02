@@ -70,8 +70,8 @@ object DesktopKeyHandler {
 
         // Terminal tab management shortcuts
         if (currentScreen == AppScreen.TERMINAL) {
-            // Ctrl+Shift+T or Ctrl+T -> New Tab
-            if ((isCtrl && isShift && event.key == Key.T) || (isCtrl && !isShift && event.key == Key.T && !isAlt)) {
+            // Ctrl+Shift+T or Meta+T -> New Tab (leave bare Ctrl+T free for terminal apps)
+            if ((isCtrl && isShift && event.key == Key.T) || (event.isMetaPressed && !event.isCtrlPressed && !isShift && event.key == Key.T && !isAlt)) {
                 onNewTerminalTab()
                 return true
             }
