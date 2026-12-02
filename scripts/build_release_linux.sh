@@ -96,6 +96,9 @@ FDROID_BUILD_DIR="/home/vagrant/build/$FDROID_APP_ID"
 echo "🚀 Starting containerized build in Debian Trixie (linux/amd64)..."
 echo "📁 Container Mount Path: $FDROID_BUILD_DIR"
 
+# Ensure no host Gradle daemon holds ~/.gradle/caches/journal-1.lock across container mounts
+./gradlew --stop >/dev/null 2>&1 || true
+
 docker run --rm \
     --platform linux/amd64 \
     -e HOST_UID="${SUDO_UID:-$(id -u)}" \
@@ -112,9 +115,9 @@ docker run --rm \
     bash -c '
         set -e
         trap '\''chown -R "$HOST_UID:$HOST_GID" "$FDROID_BUILD_DIR" /opt/android-sdk /root/.gradle/caches 2>/dev/null || true'\'' EXIT
-        echo "🔧 Installing build prerequisites (make, gawk, bison, patch)..."
+        echo "🔧 Installing build prerequisites (make, gawk, bison, patch, gcc)..."
         apt-get update -qq
-        apt-get install -y -qq make gawk bison patch >/dev/null
+        apt-get install -y -qq make gawk bison patch gcc >/dev/null
         git config --global --add safe.directory "*"
         git config --system --add safe.directory "*" 2>/dev/null || true
 
