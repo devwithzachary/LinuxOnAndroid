@@ -73,6 +73,11 @@ object SoftwareRecipeCatalog {
         GeanyIdeRecipe,
         FirefoxBrowserRecipe,
 
+        // Desktop Environments & Window Managers
+        LxqtDesktopRecipe,
+        OpenboxDesktopRecipe,
+        I3DesktopRecipe,
+
         // Networking & Security
         Iperf3BenchRecipe,
         NmapNettoolsRecipe,

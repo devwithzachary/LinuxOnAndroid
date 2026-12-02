@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.Download
@@ -84,6 +87,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.devwithzachary.completelinuxinstaller.engine.desktop.DesktopBackend
+import com.devwithzachary.completelinuxinstaller.engine.desktop.DesktopEnvironment
+import com.devwithzachary.completelinuxinstaller.engine.desktop.DesktopLayoutPreset
 import com.devwithzachary.completelinuxinstaller.engine.desktop.DesktopResolution
 import com.devwithzachary.completelinuxinstaller.engine.desktop.DesktopSessionManager
 import com.devwithzachary.completelinuxinstaller.engine.desktop.DesktopStatus
@@ -284,7 +289,7 @@ fun DesktopScreen(
                                     style = MaterialTheme.typography.titleMedium
                                 )
                                 Text(
-                                    text = "Initializing XFCE desktop environment...",
+                                    text = "Initializing ${state.desktopEnvironment.label} desktop environment...",
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.bodySmall
                                 )
@@ -437,31 +442,28 @@ fun DesktopScreen(
                         onSelectContainer = { id -> desktopSessionManager.updateSelectedContainer(id) }
                     )
 
-                    if (!isInstalled) {
-                        DesktopSetupSection(
-                            containerName = currentContainer.name,
-                            onInstallClick = { desktopSessionManager.installDesktopPackages(currentContainer.id) }
-                        )
-                    } else {
-                        DesktopLauncherSection(
-                            state = state,
-                            container = currentContainer,
-                            effectiveResolution = desktopSessionManager.getEffectiveResolution(state.resolution),
-                            onBackendChange = { backend -> desktopSessionManager.setDesktopBackend(backend) },
-                            onResolutionChange = { res -> desktopSessionManager.setResolution(res) },
-                            onUiScaleChange = { scale -> desktopSessionManager.setUiScalePercent(scale) },
-                            onTouchModeChange = { mode -> desktopSessionManager.setTouchMode(mode) },
-                            onAudioEnabledChange = { enabled -> desktopSessionManager.setAudioEnabled(enabled) },
-                            onSelectUser = { user -> desktopSessionManager.setSelectedUser(user) },
-                            onStartDesktop = { desktopSessionManager.startDesktopSession(currentContainer.id) },
-                            onUpgradeDesktop = {
-                                desktopSessionManager.installDesktopPackages(
-                                    currentContainer.id,
-                                    autoStartSessionAfter = false
-                                )
-                            }
-                        )
-                    }
+                    DesktopLauncherSection(
+                        state = state,
+                        container = currentContainer,
+                        isSelectedEnvInstalled = isInstalled,
+                        effectiveResolution = desktopSessionManager.getEffectiveResolution(state.resolution),
+                        onDesktopEnvChange = { env -> desktopSessionManager.setDesktopEnvironment(env) },
+                        onBackendChange = { backend -> desktopSessionManager.setDesktopBackend(backend) },
+                        onLayoutPresetChange = { preset -> desktopSessionManager.setLayoutPreset(preset) },
+                        onResolutionChange = { res -> desktopSessionManager.setResolution(res) },
+                        onUiScaleChange = { scale -> desktopSessionManager.setUiScalePercent(scale) },
+                        onTouchModeChange = { mode -> desktopSessionManager.setTouchMode(mode) },
+                        onAudioEnabledChange = { enabled -> desktopSessionManager.setAudioEnabled(enabled) },
+                        onSelectUser = { user -> desktopSessionManager.setSelectedUser(user) },
+                        onStartDesktop = { desktopSessionManager.startDesktopSession(currentContainer.id) },
+                        onInstallDesktop = { desktopSessionManager.installDesktopPackages(currentContainer.id) },
+                        onUpgradeDesktop = {
+                            desktopSessionManager.installDesktopPackages(
+                                currentContainer.id,
+                                autoStartSessionAfter = false
+                            )
+                        }
+                    )
 
                     if (state.sessionStatus == DesktopStatus.ERROR && state.errorMessage != null) {
                         Surface(
@@ -722,25 +724,30 @@ private fun DesktopSetupSection(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DesktopLauncherSection(
     state: DesktopUiState,
     container: ContainerInstance,
+    isSelectedEnvInstalled: Boolean = true,
     effectiveResolution: DesktopResolution,
+    onDesktopEnvChange: (DesktopEnvironment) -> Unit = {},
     onBackendChange: (DesktopBackend) -> Unit = {},
+    onLayoutPresetChange: (DesktopLayoutPreset) -> Unit = {},
     onResolutionChange: (DesktopResolution) -> Unit,
     onUiScaleChange: (Int) -> Unit = {},
     onTouchModeChange: (DesktopTouchMode) -> Unit = {},
     onAudioEnabledChange: (Boolean) -> Unit = {},
     onSelectUser: (String) -> Unit = {},
     onStartDesktop: () -> Unit,
+    onInstallDesktop: () -> Unit = {},
     onUpgradeDesktop: (() -> Unit)? = null
 ) {
     var showResMenu by remember { mutableStateOf(false) }
 
     val scaleSuffix = if (state.resolution.isAutomatic && state.uiScalePercent != 100) " @ ${state.uiScalePercent}%" else ""
     val displayLabel = if (state.resolution.isAutomatic) {
-        "Automatic (${effectiveResolution.width}x${effectiveResolution.height}$scaleSuffix)"
+        "Auto ${effectiveResolution.width}x${effectiveResolution.height}$scaleSuffix"
     } else {
         state.resolution.label
     }
@@ -760,34 +767,48 @@ private fun DesktopLauncherSection(
                     Box(
                         modifier = Modifier
                             .size(44.dp)
-                            .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(12.dp)),
+                            .background(
+                                if (isSelectedEnvInstalled) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primaryContainer,
+                                RoundedCornerShape(12.dp)
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.CheckCircle,
+                            imageVector = if (isSelectedEnvInstalled) Icons.Rounded.CheckCircle else Icons.Rounded.DesktopWindows,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            tint = if (isSelectedEnvInstalled) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(24.dp)
                         )
                     }
                     Column {
                         Text(
-                            text = "XFCE 4 Desktop Ready",
+                            text = if (isSelectedEnvInstalled) {
+                                "${state.desktopEnvironment.label} Desktop Ready"
+                            } else {
+                                "${state.desktopEnvironment.label} Not Installed"
+                            },
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Ready to start session in ${container.name}",
+                            text = if (isSelectedEnvInstalled) {
+                                "Ready to start session in ${container.name}"
+                            } else {
+                                "Tap below to install ${state.desktopEnvironment.label} into ${container.name}"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                LoaStatusBadge(label = "Ready", tone = LoaStatusTone.Running)
+                LoaStatusBadge(
+                    label = if (isSelectedEnvInstalled) "Ready" else "Setup",
+                    tone = if (isSelectedEnvInstalled) LoaStatusTone.Running else LoaStatusTone.Stopped
+                )
             }
 
-            if (state.hasUpgradeAvailable && onUpgradeDesktop != null) {
+            if (isSelectedEnvInstalled && state.hasUpgradeAvailable && onUpgradeDesktop != null) {
                 Surface(
                     color = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -823,19 +844,36 @@ private fun DesktopLauncherSection(
                 }
             }
 
-            Button(
-                onClick = onStartDesktop,
-                modifier = Modifier
-                    .widthIn(max = 320.dp)
-                    .fillMaxWidth()
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Start Desktop Session")
+            if (isSelectedEnvInstalled) {
+                Button(
+                    onClick = onStartDesktop,
+                    modifier = Modifier
+                        .widthIn(max = 320.dp)
+                        .fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Start ${state.desktopEnvironment.label} Session")
+                }
+            } else {
+                Button(
+                    onClick = onInstallDesktop,
+                    modifier = Modifier
+                        .widthIn(max = 320.dp)
+                        .fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Download,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Install ${state.desktopEnvironment.label}")
+                }
             }
         }
 
@@ -843,6 +881,71 @@ private fun DesktopLauncherSection(
             LoaSectionHeader(title = "Session Configuration")
 
             LoaSegmentedGroup {
+                // Desktop Environment selection (XFCE 4, LXQt, Openbox, i3)
+                item { shape ->
+                    Surface(
+                        shape = shape,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Desktop Environment",
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                                LoaMonospaceChip(text = state.desktopEnvironment.label)
+                            }
+                            DesktopEnvironment.entries.chunked(2).forEach { rowEnvs ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    rowEnvs.forEach { env ->
+                                        val isInstalledEnv = env in state.installedEnvironments
+                                        FilterChip(
+                                            selected = state.desktopEnvironment == env,
+                                            onClick = { onDesktopEnvChange(env) },
+                                            label = {
+                                                Text(
+                                                    text = env.label,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            },
+                                            leadingIcon = if (isInstalledEnv) {
+                                                {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Check,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
+                                            } else null,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = state.desktopEnvironment.shortDesc,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
                 // Display Engine selection (Native X11 vs Legacy VNC)
                 item { shape ->
                     Surface(
@@ -907,10 +1010,11 @@ private fun DesktopLauncherSection(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Row(
+                            FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                itemVerticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
                                     text = "Desktop Resolution",
@@ -951,6 +1055,59 @@ private fun DesktopLauncherSection(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+
+                // Layout & Scaling Preset selection (Phone, Tablet, Desktop)
+                item { shape ->
+                    Surface(
+                        shape = shape,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Layout & Scaling Preset",
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                                LoaMonospaceChip(text = "${state.layoutPreset.label} (${state.layoutPreset.xftDpi} DPI)")
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                DesktopLayoutPreset.entries.forEach { preset ->
+                                    FilterChip(
+                                        selected = state.layoutPreset == preset,
+                                        onClick = { onLayoutPresetChange(preset) },
+                                        label = {
+                                            Text(
+                                                text = preset.label,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = state.layoutPreset.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }

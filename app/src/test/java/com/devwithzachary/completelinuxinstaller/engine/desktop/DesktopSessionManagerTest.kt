@@ -83,7 +83,13 @@ class DesktopSessionManagerTest {
     @Test
     fun testStandardXstartupAndVncWrapper_trimDaemonsAndAvoidPkillF() {
         val xstartup = DesktopConfigHelper.buildStandardXstartupScript()
-        assertTrue(xstartup.contains("# loa-xstartup-v2"))
+        assertTrue(xstartup.contains("# loa-xstartup-v3"))
+        assertTrue(xstartup.contains("LOA_DESKTOP_ENV"))
+        assertTrue(xstartup.contains("LOA_LAYOUT_PRESET"))
+        assertTrue(xstartup.contains("Xft.dpi"))
+        assertTrue(xstartup.contains("lxqt)"))
+        assertTrue(xstartup.contains("openbox)"))
+        assertTrue(xstartup.contains("i3)"))
         assertTrue(xstartup.contains("chmod 700"))
         assertTrue(xstartup.contains("export GIO_USE_VFS=local"))
         assertTrue(xstartup.contains("export GTK_A11Y=none"))
@@ -148,9 +154,13 @@ class DesktopSessionManagerTest {
             displayNum = 0,
             userHome = "/home/alice",
             targetUser = "alice",
-            audioEnabled = true
+            audioEnabled = true,
+            desktopEnv = DesktopEnvironment.LXQT,
+            layoutPreset = DesktopLayoutPreset.PHONE_COMPACT
         )
         assertTrue(cmd.contains("export DISPLAY=:0;"))
+        assertTrue(cmd.contains("export LOA_DESKTOP_ENV=lxqt;"))
+        assertTrue(cmd.contains("export LOA_LAYOUT_PRESET=phone;"))
         assertTrue(cmd.contains("/tmp/runtime-alice"))
         assertTrue(cmd.contains("chmod 700"))
         assertTrue(cmd.contains("export XDG_RUNTIME_DIR="))

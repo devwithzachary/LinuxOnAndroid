@@ -41,12 +41,24 @@ class DesktopSessionManager(
         private const val KEY_TOUCH_MODE = "touch_mode"
         private const val KEY_DESKTOP_BACKEND = "desktop_backend"
         private const val KEY_AUDIO_ENABLED = "audio_enabled"
+        private const val KEY_DESKTOP_ENV = "desktop_environment"
+        private const val KEY_LAYOUT_PRESET = "layout_preset"
         const val DEFAULT_VNC_PORT = 5901
     }
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val savedUiScale = prefs.getInt(KEY_UI_SCALE_PERCENT, 100).coerceIn(75, 300)
     private val savedAudioEnabled = prefs.getBoolean(KEY_AUDIO_ENABLED, true)
+    private val savedDesktopEnv = try {
+        DesktopEnvironment.valueOf(prefs.getString(KEY_DESKTOP_ENV, DesktopEnvironment.XFCE.name) ?: DesktopEnvironment.XFCE.name)
+    } catch (_: Exception) {
+        DesktopEnvironment.XFCE
+    }
+    private val savedLayoutPreset = try {
+        DesktopLayoutPreset.valueOf(prefs.getString(KEY_LAYOUT_PRESET, DesktopLayoutPreset.DESKTOP_CLASSIC.name) ?: DesktopLayoutPreset.DESKTOP_CLASSIC.name)
+    } catch (_: Exception) {
+        DesktopLayoutPreset.DESKTOP_CLASSIC
+    }
     private val savedTouchModeName = prefs.getString(KEY_TOUCH_MODE, DesktopTouchMode.TRACKPAD.name)
     private val initialTouchMode = try {
         DesktopTouchMode.valueOf(savedTouchModeName ?: DesktopTouchMode.TRACKPAD.name)
@@ -79,7 +91,9 @@ class DesktopSessionManager(
             uiScalePercent = savedUiScale,
             touchMode = initialTouchMode,
             backend = initialBackend,
-            isAudioEnabled = savedAudioEnabled
+            isAudioEnabled = savedAudioEnabled,
+            desktopEnvironment = savedDesktopEnv,
+            layoutPreset = savedLayoutPreset
         )
     )
     val desktopState: StateFlow<DesktopUiState> = _desktopState.asStateFlow()
@@ -166,27 +180,47 @@ class DesktopSessionManager(
         return resolution
     }
 
-    fun isDesktopInstalled(containerId: String? = null): Boolean {
+    fun isDesktopEnvironmentInstalled(
+        env: DesktopEnvironment,
+        containerId: String? = null
+    ): Boolean {
         val container = resolveContainer(containerId) ?: return false
         val rootfsDir = container.rootDir
         if (!container.isInstalled || !rootfsDir.exists()) return false
 
         val hasVnc = SoftwarePackage.isBinaryPresent(rootfsDir, "usr/bin/vncserver") ||
-                SoftwarePackage.isBinaryPresent(rootfsDir, "usr/bin/tigervncserver") ||
-                SoftwarePackage.isBinaryPresent(rootfsDir, "usr/bin/Xvnc") ||
-                SoftwarePackage.isBinaryPresent(rootfsDir, "usr/bin/Xtigervnc")
-        val hasXfce = SoftwarePackage.isBinaryPresent(rootfsDir, "usr/bin/startxfce4") ||
+            SoftwarePackage.isBinaryPresent(rootfsDir, "usr/bin/tigervncserver") ||
+            SoftwarePackage.isBinaryPresent(rootfsDir, "usr/bin/Xvnc") ||
+            SoftwarePackage.isBinaryPresent(rootfsDir, "usr/bin/Xtigervnc")
+        val hasDeBinary = when (env) {
+            DesktopEnvironment.XFCE -> SoftwarePackage.isBinaryPresent(rootfsDir, "usr/bin/startxfce4") ||
                 SoftwarePackage.isBinaryPresent(rootfsDir, "usr/bin/xfce4-session") ||
                 SoftwarePackage.isBinaryPresent(rootfsDir, "usr/bin/xfwm4")
+            DesktopEnvironment.LXQT -> SoftwarePackage.isBinaryPresent(rootfsDir, "usr/bin/lxqt-session") ||
+                SoftwarePackage.isBinaryPresent(rootfsDir, "usr/bin/startlxqt")
+            DesktopEnvironment.OPENBOX -> SoftwarePackage.isBinaryPresent(rootfsDir, "usr/bin/openbox") ||
+                SoftwarePackage.isBinaryPresent(rootfsDir, "usr/bin/openbox-session")
+            DesktopEnvironment.I3 -> SoftwarePackage.isBinaryPresent(rootfsDir, "usr/bin/i3")
+        }
 
         val packageVersions = RootfsMigrationManager.readPackageVersions(rootfsDir)
+        val hasDe = hasDeBinary || packageVersions.containsKey(env.packageId)
         val backend = _desktopState.value.backend
-        val isInstalled = if (backend == DesktopBackend.NATIVE_X11) {
-            hasXfce || packageVersions.containsKey("xfce_desktop")
+        return if (backend == DesktopBackend.NATIVE_X11) {
+            hasDe
         } else {
-            (hasVnc && hasXfce) || packageVersions.containsKey("xfce_desktop")
+            hasVnc && hasDe
         }
-        return isInstalled
+    }
+
+    fun getInstalledDesktopEnvironments(containerId: String? = null): Set<DesktopEnvironment> {
+        return DesktopEnvironment.entries.filterTo(mutableSetOf()) { env ->
+            isDesktopEnvironmentInstalled(env, containerId)
+        }
+    }
+
+    fun isDesktopInstalled(containerId: String? = null): Boolean {
+        return isDesktopEnvironmentInstalled(_desktopState.value.desktopEnvironment, containerId)
     }
 
     fun isDesktopUpgradeAvailable(containerId: String? = null): Boolean {
@@ -194,11 +228,12 @@ class DesktopSessionManager(
         val rootfsDir = container.rootDir
         if (!container.isInstalled || !rootfsDir.exists()) return false
 
+        val pkgId = _desktopState.value.desktopEnvironment.packageId
         val packageVersions = RootfsMigrationManager.readPackageVersions(rootfsDir)
-        val installedVersion = packageVersions["xfce_desktop"] ?: return false
+        val installedVersion = packageVersions[pkgId] ?: return false
         val distroDef = DistroCatalog.getById(container.distroId.ifBlank { container.distroName })
-        val effectiveVersion = distroDef.getSoftwarePackageVersion("xfce_desktop")
-            ?: SoftwarePackage.getPresets().find { it.id == "xfce_desktop" }?.version ?: 1
+        val effectiveVersion = distroDef.getSoftwarePackageVersion(pkgId)
+            ?: SoftwarePackage.getPresets().find { it.id == pkgId }?.version ?: 1
         return installedVersion < effectiveVersion
     }
 
@@ -241,7 +276,8 @@ class DesktopSessionManager(
 
     fun updateSelectedContainer(containerId: String) {
         val container = containerManager.getContainer(containerId) ?: return
-        val installed = isDesktopInstalled(containerId)
+        val installedEnvs = getInstalledDesktopEnvironments(containerId)
+        val installed = _desktopState.value.desktopEnvironment in installedEnvs
         val upgradeAvailable = isDesktopUpgradeAvailable(containerId)
         val users = getContainerUsers(container)
         val defaultUser = container.defaultUser.ifBlank { users.firstOrNull { it != "root" } ?: "root" }
@@ -250,6 +286,7 @@ class DesktopSessionManager(
                 activeContainerId = container.id,
                 activeContainerName = container.name,
                 isPackagesInstalled = installed,
+                installedEnvironments = installedEnvs,
                 hasUpgradeAvailable = upgradeAvailable,
                 availableUsers = users,
                 selectedUser = if (users.contains(it.selectedUser)) it.selectedUser else defaultUser
@@ -310,6 +347,56 @@ class DesktopSessionManager(
     fun setDesktopBackend(backend: DesktopBackend) {
         prefs.edit().putString(KEY_DESKTOP_BACKEND, backend.name).apply()
         _desktopState.update { it.copy(backend = backend) }
+        val containerId = _desktopState.value.activeContainerId
+        if (containerId != null) {
+            val installedEnvs = getInstalledDesktopEnvironments(containerId)
+            _desktopState.update {
+                it.copy(
+                    installedEnvironments = installedEnvs,
+                    isPackagesInstalled = it.desktopEnvironment in installedEnvs
+                )
+            }
+        }
+    }
+
+    fun setDesktopEnvironment(env: DesktopEnvironment) {
+        prefs.edit().putString(KEY_DESKTOP_ENV, env.name).apply()
+        val containerId = _desktopState.value.activeContainerId
+        val installedEnvs = if (containerId != null) getInstalledDesktopEnvironments(containerId) else emptySet()
+        _desktopState.update {
+            it.copy(
+                desktopEnvironment = env,
+                installedEnvironments = installedEnvs,
+                isPackagesInstalled = env in installedEnvs
+            )
+        }
+        if (containerId != null) {
+            _desktopState.update { it.copy(hasUpgradeAvailable = isDesktopUpgradeAvailable(containerId)) }
+        }
+    }
+
+    fun setLayoutPreset(preset: DesktopLayoutPreset) {
+        prefs.edit()
+            .putString(KEY_LAYOUT_PRESET, preset.name)
+            .putInt(KEY_UI_SCALE_PERCENT, preset.recommendedScalePercent)
+            .apply()
+        _desktopState.update {
+            it.copy(
+                layoutPreset = preset,
+                uiScalePercent = preset.recommendedScalePercent,
+                resolution = if (it.resolution.isAutomatic) {
+                    it.resolution.copy(scalePercent = preset.recommendedScalePercent)
+                } else {
+                    it.resolution
+                }
+            )
+        }
+        if (_desktopState.value.sessionStatus == DesktopStatus.RUNNING &&
+            _desktopState.value.resolution.isAutomatic &&
+            _desktopState.value.backend == DesktopBackend.VNC
+        ) {
+            restartDesktopSessionWithResolution(getEffectiveResolution(scalePercent = preset.recommendedScalePercent))
+        }
     }
 
     fun setAudioEnabled(enabled: Boolean) {
@@ -532,28 +619,30 @@ class DesktopSessionManager(
 
     fun installDesktopPackages(
         containerId: String,
-        autoStartSessionAfter: Boolean = true
+        autoStartSessionAfter: Boolean = true,
+        environment: DesktopEnvironment = _desktopState.value.desktopEnvironment
     ) {
         val container = resolveContainer(containerId) ?: return
         val targetDir = container.rootDir
         val distroDef = DistroCatalog.getById(container.distroId.ifBlank { container.distroName })
-        val xfcePreset = SoftwarePackage.getPresetsForContainer(container).find { it.id == "xfce_desktop" }
-            ?: SoftwarePackage.getPresets().find { it.id == "xfce_desktop" }!!
+        val dePreset = SoftwarePackage.getPresetsForContainer(container).find { it.id == environment.packageId }
+            ?: SoftwarePackage.getPresets().find { it.id == environment.packageId }!!
 
         _desktopState.update {
             it.copy(
                 activeContainerId = container.id,
                 activeContainerName = container.name,
+                desktopEnvironment = environment,
                 sessionStatus = DesktopStatus.INSTALLING_PACKAGES,
-                packageInstallProgress = "Preparing XFCE 4 desktop installation...",
-                packageInstallLogs = "Starting XFCE 4 Desktop environment installation into ${container.name}...\n",
+                packageInstallProgress = "Preparing ${environment.label} desktop installation...",
+                packageInstallLogs = "Starting ${environment.label} installation into ${container.name}...\n",
                 errorMessage = null
             )
         }
 
         managerScope.launch {
             try {
-                softwareInstaller.installPackage(xfcePreset, targetDir, distroDef).collect { step ->
+                softwareInstaller.installPackage(dePreset, targetDir, distroDef).collect { step ->
                     when (step) {
                         is InstallStepState.Progress -> {
                             _desktopState.update { state ->
@@ -564,9 +653,11 @@ class DesktopSessionManager(
                             }
                         }
                         is InstallStepState.Success -> {
+                            val installedEnvs = getInstalledDesktopEnvironments(container.id)
                             _desktopState.update { state ->
                                 state.copy(
-                                    isPackagesInstalled = true,
+                                    isPackagesInstalled = environment in installedEnvs,
+                                    installedEnvironments = installedEnvs,
                                     packageInstallProgress = "Installation completed successfully!",
                                     packageInstallLogs = DesktopConfigHelper.appendBoundedLog(state.packageInstallLogs, "Installation completed successfully!")
                                 )
@@ -667,13 +758,16 @@ class DesktopSessionManager(
                     else -> "su"
                 }
                 val audioEnabled = _desktopState.value.isAudioEnabled
+                val selectedDe = _desktopState.value.desktopEnvironment
+                val selectedLayout = _desktopState.value.layoutPreset
                 val audioPrefix = if (audioEnabled) {
                     "export PULSE_SERVER=tcp:127.0.0.1:${DesktopConfigHelper.DEFAULT_PULSE_AUDIO_PORT}; export PULSE_LATENCY_MSEC=60; "
                 } else {
                     ""
                 }
+                val dePrefix = "export LOA_DESKTOP_ENV=${selectedDe.envValue}; export LOA_LAYOUT_PRESET=${selectedLayout.envValue}; "
                 val fullCommand = if (loginUser != "root") {
-                    val innerCmd = "cd /home/$loginUser && export USER=$loginUser && export LOGNAME=$loginUser && export HOME=/home/$loginUser && ${audioPrefix}$vncBaseCommand"
+                    val innerCmd = "cd /home/$loginUser && export USER=$loginUser && export LOGNAME=$loginUser && export HOME=/home/$loginUser && ${dePrefix}${audioPrefix}$vncBaseCommand"
                     "$suBin -s $shellPath $loginUser -c \"$innerCmd\""
                 } else {
                     vncBaseCommand
@@ -691,6 +785,8 @@ class DesktopSessionManager(
                 val pb = ProcessBuilder(cmdList)
                 pb.directory(pRootEngine.tmpDir)
                 pRootEngine.applyPRootEnvironment(pb.environment(), loginUser = loginUser, targetRootfs = targetDir)
+                pb.environment()["LOA_DESKTOP_ENV"] = selectedDe.envValue
+                pb.environment()["LOA_LAYOUT_PRESET"] = selectedLayout.envValue
                 prepareAudioServerForSession(pb.environment())
                 pb.redirectErrorStream(true)
                 val proc = pb.start()
@@ -855,7 +951,7 @@ class DesktopSessionManager(
             val standardXstartup = DesktopConfigHelper.buildStandardXstartupScript()
             val xstartupFile = File(targetDir, "etc/vnc/xstartup")
             val etcContent = runCatching { if (xstartupFile.exists()) xstartupFile.readText() else "" }.getOrDefault("")
-            if (!xstartupFile.exists() || !etcContent.contains("loa-xstartup-v2")) {
+            if (!xstartupFile.exists() || !etcContent.contains("loa-xstartup-v3")) {
                 xstartupFile.parentFile?.mkdirs()
                 xstartupFile.writeText(standardXstartup)
                 runCatching {
@@ -866,7 +962,7 @@ class DesktopSessionManager(
             val userVncDir = File(targetDir, "${userHome.removePrefix("/")}/.vnc").apply { mkdirs() }
             val userXstartup = File(userVncDir, "xstartup")
             val userContent = runCatching { if (userXstartup.exists()) userXstartup.readText() else "" }.getOrDefault("")
-            if (!userXstartup.exists() || (userContent.contains("DesktopConfigHelper") || userContent.contains("startxfce4") && !userContent.contains("loa-xstartup-v2"))) {
+            if (!userXstartup.exists() || (userContent.contains("DesktopConfigHelper") || userContent.contains("startxfce4") && !userContent.contains("loa-xstartup-v3"))) {
                 userXstartup.writeText(xstartupFile.readText())
                 runCatching {
                     userXstartup.setReadable(true, false)
@@ -876,11 +972,15 @@ class DesktopSessionManager(
         }
 
         val audioEnabled = _desktopState.value.isAudioEnabled
+        val selectedDe = _desktopState.value.desktopEnvironment
+        val selectedLayout = _desktopState.value.layoutPreset
         val x11Cmd = DesktopConfigHelper.buildNativeX11SessionCommand(
             displayNum = 0,
             userHome = userHome,
             targetUser = loginUser,
-            audioEnabled = audioEnabled
+            audioEnabled = audioEnabled,
+            desktopEnv = selectedDe,
+            layoutPreset = selectedLayout
         )
         val shellPath = when {
             File(targetDir, "usr/bin/bash").exists() || File(targetDir, "bin/bash").exists() -> "/bin/bash"
@@ -909,6 +1009,8 @@ class DesktopSessionManager(
         val pb = ProcessBuilder(cmdList)
         pb.directory(pRootEngine.tmpDir)
         pRootEngine.applyPRootEnvironment(pb.environment(), loginUser = loginUser, targetRootfs = targetDir)
+        pb.environment()["LOA_DESKTOP_ENV"] = selectedDe.envValue
+        pb.environment()["LOA_LAYOUT_PRESET"] = selectedLayout.envValue
         prepareAudioServerForSession(pb.environment())
         pb.redirectErrorStream(true)
         val proc = pb.start()
@@ -974,7 +1076,7 @@ class DesktopSessionManager(
                 val stopScript = if (wasVnc) {
                     "vncserver -kill :1 2>/dev/null || true; pkill -9 -x Xvnc 2>/dev/null || pkill -9 -x Xtigervnc 2>/dev/null || true; rm -f /tmp/.X1-lock /tmp/.X11-unix/X1 /tmp/.X11-unix/X* /root/.vnc/*.pid /home/*/.vnc/*.pid 2>/dev/null || true"
                 } else {
-                    "pkill -9 -x xfce4-session 2>/dev/null || true; pkill -9 -x xfwm4 2>/dev/null || true; pkill -9 -x xfdesktop 2>/dev/null || true; rm -f /tmp/.X0-lock /tmp/.X11-unix/X0 2>/dev/null || true"
+                    "pkill -9 -x xfce4-session 2>/dev/null || true; pkill -9 -x xfwm4 2>/dev/null || true; pkill -9 -x xfdesktop 2>/dev/null || true; pkill -9 -x lxqt-session 2>/dev/null || true; pkill -9 -x lxqt-panel 2>/dev/null || true; pkill -9 -x openbox 2>/dev/null || true; pkill -9 -x tint2 2>/dev/null || true; pkill -9 -x i3 2>/dev/null || true; pkill -9 -x i3bar 2>/dev/null || true; pkill -9 -x i3status 2>/dev/null || true; rm -f /tmp/.X0-lock /tmp/.X11-unix/X0 2>/dev/null || true"
                 }
                 executeOneShotCommand(container, stopScript, timeoutMs = 5000L)
             }

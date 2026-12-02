@@ -28,6 +28,7 @@ val APP_CHANGELOG_HISTORY: List<ReleaseChangelog> = listOf(
             "Added an embedded Native X11 display engine as the default option for graphical desktop sessions, with live screen resizing, a visible pointer in trackpad mode, and a staged desktop startup screen.",
             "Added bidirectional clipboard sync between Android and the Linux desktop when using Native X11.",
             "Added audio forwarding for desktop sessions so Linux apps can play sound through your Android device speaker, with a quick mute toggle in the desktop toolbar and a setting to turn it on or off.",
+            "Added LXQt, Openbox, and i3 as installable desktop environments and window managers alongside XFCE 4, with one-tap Phone, Tablet, and Desktop scaling and layout presets.",
             "Improved container and desktop responsiveness across terminal and graphical sessions by speeding up Linux execution on supported devices and disabling unnecessary desktop animations.",
             "Kept the legacy VNC display engine available as a selectable fallback under Desktop session settings.",
             "Fixed terminal startup failures on some Android 13 devices caused by missing system graphics libraries.",

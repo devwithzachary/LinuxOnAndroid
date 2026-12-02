@@ -9,7 +9,7 @@ object DesktopConfigHelper {
     fun buildStandardXstartupScript(): String {
         return """
             #!/bin/sh
-            # loa-xstartup-v2
+            # loa-xstartup-v3
             export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/lib/xfce4/xfconf:/usr/lib64/xfce4/xfconf:/usr/libexec/xfce4/xfconf:${'$'}PATH"
             unset SESSION_MANAGER
             unset DBUS_SESSION_BUS_ADDRESS
@@ -19,11 +19,46 @@ object DesktopConfigHelper {
                 chmod 700 "${'$'}_LOA_RT" 2>/dev/null || true
                 export XDG_RUNTIME_DIR="${'$'}_LOA_RT"
             fi
+            _LOA_DE="${'$'}{LOA_DESKTOP_ENV:-xfce}"
+            _LOA_LAYOUT="${'$'}{LOA_LAYOUT_PRESET:-desktop}"
+            case "${'$'}_LOA_LAYOUT" in
+                phone)
+                    _LOA_DPI=120
+                    _LOA_PANEL_SIZE=38
+                    _LOA_PANEL_ICON=24
+                    _LOA_DOCK_SIZE=56
+                    _LOA_DESK_ICON=56
+                    _LOA_FONT_PT=12
+                    _LOA_GTK_FONT="Sans 12"
+                    _LOA_TITLE_FONT="Sans Bold 11"
+                    ;;
+                tablet)
+                    _LOA_DPI=108
+                    _LOA_PANEL_SIZE=32
+                    _LOA_PANEL_ICON=20
+                    _LOA_DOCK_SIZE=50
+                    _LOA_DESK_ICON=48
+                    _LOA_FONT_PT=11
+                    _LOA_GTK_FONT="Sans 11"
+                    _LOA_TITLE_FONT="Sans Bold 10"
+                    ;;
+                *)
+                    _LOA_DPI=96
+                    _LOA_PANEL_SIZE=26
+                    _LOA_PANEL_ICON=16
+                    _LOA_DOCK_SIZE=44
+                    _LOA_DESK_ICON=42
+                    _LOA_FONT_PT=10
+                    _LOA_GTK_FONT="Sans 10"
+                    _LOA_TITLE_FONT="Sans Bold 9"
+                    ;;
+            esac
             export XDG_SESSION_TYPE=x11
             export XDG_CURRENT_DESKTOP=XFCE
             export DESKTOP_SESSION=xfce
             export NO_AT_BRIDGE=1
             export GDK_BACKEND=x11
+            export QT_FONT_DPI="${'$'}_LOA_DPI"
             export GTK_OVERLAY_SCROLLING=0
             export GTK_A11Y=none
             export GIO_USE_VFS=local
@@ -39,14 +74,16 @@ object DesktopConfigHelper {
                 eval ${'$'}(dbus-launch --sh-syntax)
             fi
 
-            if command -v xfconfd >/dev/null 2>&1; then
-                xfconfd &
-            elif [ -x /usr/lib64/xfce4/xfconf/xfconfd ]; then
-                /usr/lib64/xfce4/xfconf/xfconfd &
-            elif [ -x /usr/lib/xfce4/xfconf/xfconfd ]; then
-                /usr/lib/xfce4/xfconf/xfconfd &
-            elif [ -x /usr/libexec/xfce4/xfconf/xfconfd ]; then
-                /usr/libexec/xfce4/xfconf/xfconfd &
+            if [ "${'$'}_LOA_DE" = "xfce" ]; then
+                if command -v xfconfd >/dev/null 2>&1; then
+                    xfconfd &
+                elif [ -x /usr/lib64/xfce4/xfconf/xfconfd ]; then
+                    /usr/lib64/xfce4/xfconf/xfconfd &
+                elif [ -x /usr/lib/xfce4/xfconf/xfconfd ]; then
+                    /usr/lib/xfce4/xfconf/xfconfd &
+                elif [ -x /usr/libexec/xfce4/xfconf/xfconfd ]; then
+                    /usr/libexec/xfce4/xfconf/xfconfd &
+                fi
             fi
 
             xsetroot -solid "#1e293b" 2>/dev/null || true
@@ -58,15 +95,17 @@ object DesktopConfigHelper {
                 elif ! grep -q "gtk-enable-animations" "${'$'}_GTK3_INI" 2>/dev/null; then
                     printf '\ngtk-enable-animations=0\ngtk-cursor-blink=0\ngtk-enable-event-sounds=0\ngtk-enable-input-feedback-sounds=0\n' >> "${'$'}_GTK3_INI" 2>/dev/null || true
                 fi
-                xfconf-query -c xfwm4 -p /general/use_compositing -n -t bool -s false 2>/dev/null || true
-                xfconf-query -c xfce4-session -p /startup/ssh-agent/enabled -n -t bool -s false 2>/dev/null || true
-                xfconf-query -c xfce4-session -p /startup/gpg-agent/enabled -n -t bool -s false 2>/dev/null || true
-                xfconf-query -c thunar -p /misc-thumbnail-mode -n -t string -s THUMBNAIL_MODE_NEVER 2>/dev/null || true
-                xfconf-query -c xfce4-desktop -p /desktop-icons/show-thumbnails -n -t bool -s false 2>/dev/null || true
-                xfconf-query -c xsettings -p /Gtk/EnableAnimations -n -t bool -s false 2>/dev/null || true
-                xfconf-query -c xsettings -p /Net/EnableEventSounds -n -t bool -s false 2>/dev/null || true
-                xfconf-query -c xsettings -p /Net/EnableInputFeedbackSounds -n -t bool -s false 2>/dev/null || true
-                xfconf-query -c xsettings -p /Net/CursorBlink -n -t bool -s false 2>/dev/null || true
+                if command -v xfconf-query >/dev/null 2>&1; then
+                    xfconf-query -c xfwm4 -p /general/use_compositing -n -t bool -s false 2>/dev/null || true
+                    xfconf-query -c xfce4-session -p /startup/ssh-agent/enabled -n -t bool -s false 2>/dev/null || true
+                    xfconf-query -c xfce4-session -p /startup/gpg-agent/enabled -n -t bool -s false 2>/dev/null || true
+                    xfconf-query -c thunar -p /misc-thumbnail-mode -n -t string -s THUMBNAIL_MODE_NEVER 2>/dev/null || true
+                    xfconf-query -c xfce4-desktop -p /desktop-icons/show-thumbnails -n -t bool -s false 2>/dev/null || true
+                    xfconf-query -c xsettings -p /Gtk/EnableAnimations -n -t bool -s false 2>/dev/null || true
+                    xfconf-query -c xsettings -p /Net/EnableEventSounds -n -t bool -s false 2>/dev/null || true
+                    xfconf-query -c xsettings -p /Net/EnableInputFeedbackSounds -n -t bool -s false 2>/dev/null || true
+                    xfconf-query -c xsettings -p /Net/CursorBlink -n -t bool -s false 2>/dev/null || true
+                fi
                 for _ad in localsearch-3.desktop tracker-miner-fs-3.desktop at-spi-dbus-bus.desktop geoclue-demo-agent.desktop xfce-polkit.desktop xfce4-power-manager.desktop light-locker.desktop nm-applet.desktop blueman.desktop; do
                     if [ -f "/etc/xdg/autostart/${'$'}_ad" ] && [ ! -f "${'$'}HOME/.config/autostart/${'$'}_ad" ]; then
                         printf '[Desktop Entry]\nHidden=true\n' > "${'$'}HOME/.config/autostart/${'$'}_ad" 2>/dev/null || true
@@ -75,21 +114,79 @@ object DesktopConfigHelper {
                 touch "${'$'}HOME/.config/.loa_xfce_perf_v1" 2>/dev/null || true
             fi
 
-            if command -v startxfce4 >/dev/null 2>&1; then
-                exec startxfce4
-            elif command -v xfce4-session >/dev/null 2>&1; then
-                exec xfce4-session
-            else
-                xfsettingsd --daemon 2>/dev/null || true
-                xfwm4 --compositor=off &
-                xfce4-panel &
-                Thunar --daemon 2>/dev/null &
-                if command -v xfdesktop >/dev/null 2>&1; then
-                    exec xfdesktop
-                else
-                    exec xterm
+            _LOA_LAYOUT_MARKER="${'$'}HOME/.config/.loa_layout_applied"
+            _LOA_PREV_LAYOUT=""
+            [ -f "${'$'}_LOA_LAYOUT_MARKER" ] && _LOA_PREV_LAYOUT=${'$'}(cat "${'$'}_LOA_LAYOUT_MARKER" 2>/dev/null || true)
+            if [ "${'$'}_LOA_PREV_LAYOUT" != "${'$'}_LOA_LAYOUT" ]; then
+                mkdir -p "${'$'}HOME/.config" 2>/dev/null || true
+                if [ -f "${'$'}HOME/.Xresources" ]; then
+                    grep -v '^Xft\.dpi:' "${'$'}HOME/.Xresources" > "${'$'}HOME/.Xresources.tmp" 2>/dev/null || true
+                    mv "${'$'}HOME/.Xresources.tmp" "${'$'}HOME/.Xresources" 2>/dev/null || true
                 fi
+                printf 'Xft.dpi: %s\n' "${'$'}_LOA_DPI" >> "${'$'}HOME/.Xresources" 2>/dev/null || true
+                xrdb -merge "${'$'}HOME/.Xresources" 2>/dev/null || true
+                if [ "${'$'}_LOA_DE" = "xfce" ] && command -v xfconf-query >/dev/null 2>&1; then
+                    xfconf-query -c xsettings -p /Xft/DPI -n -t int -s "${'$'}_LOA_DPI" 2>/dev/null || true
+                    xfconf-query -c xsettings -p /Gtk/FontName -n -t string -s "${'$'}_LOA_GTK_FONT" 2>/dev/null || true
+                    xfconf-query -c xfce4-panel -p /panels/panel-1/size -n -t int -s "${'$'}_LOA_PANEL_SIZE" 2>/dev/null || true
+                    xfconf-query -c xfce4-panel -p /panels/panel-1/icon-size -n -t int -s "${'$'}_LOA_PANEL_ICON" 2>/dev/null || true
+                    xfconf-query -c xfce4-panel -p /panels/panel-2/size -n -t int -s "${'$'}_LOA_DOCK_SIZE" 2>/dev/null || true
+                    xfconf-query -c xfce4-desktop -p /desktop-icons/icon-size -n -t int -s "${'$'}_LOA_DESK_ICON" 2>/dev/null || true
+                    xfconf-query -c xfwm4 -p /general/title_font -n -t string -s "${'$'}_LOA_TITLE_FONT" 2>/dev/null || true
+                fi
+                printf '%s' "${'$'}_LOA_LAYOUT" > "${'$'}_LOA_LAYOUT_MARKER" 2>/dev/null || true
             fi
+
+            case "${'$'}_LOA_DE" in
+                lxqt)
+                    export XDG_CURRENT_DESKTOP=LXQt
+                    export DESKTOP_SESSION=lxqt
+                    export QT_QPA_PLATFORM=xcb
+                    if command -v startlxqt >/dev/null 2>&1; then
+                        exec startlxqt
+                    elif command -v lxqt-session >/dev/null 2>&1; then
+                        exec lxqt-session
+                    fi
+                    ;;
+                openbox)
+                    export XDG_CURRENT_DESKTOP=Openbox
+                    export DESKTOP_SESSION=openbox
+                    command -v tint2 >/dev/null 2>&1 && tint2 &
+                    if command -v openbox-session >/dev/null 2>&1; then
+                        exec openbox-session
+                    elif command -v openbox >/dev/null 2>&1; then
+                        exec openbox
+                    fi
+                    ;;
+                i3)
+                    export XDG_CURRENT_DESKTOP=i3
+                    export DESKTOP_SESSION=i3
+                    if [ ! -f "${'$'}HOME/.config/i3/config" ]; then
+                        mkdir -p "${'$'}HOME/.config/i3" 2>/dev/null || true
+                        printf 'set ${'$'}mod Mod1\nfont pango:DejaVu Sans %s\nbindsym ${'$'}mod+Return exec xterm\nbindsym ${'$'}mod+d exec dmenu_run\nbindsym ${'$'}mod+Shift+q kill\nbar {\n  status_command i3status\n}\n' "${'$'}_LOA_FONT_PT" > "${'$'}HOME/.config/i3/config" 2>/dev/null || true
+                    fi
+                    if command -v i3 >/dev/null 2>&1; then
+                        exec i3
+                    fi
+                    ;;
+                *)
+                    if command -v startxfce4 >/dev/null 2>&1; then
+                        exec startxfce4
+                    elif command -v xfce4-session >/dev/null 2>&1; then
+                        exec xfce4-session
+                    else
+                        xfsettingsd --daemon 2>/dev/null || true
+                        xfwm4 --compositor=off &
+                        xfce4-panel &
+                        Thunar --daemon 2>/dev/null &
+                        if command -v xfdesktop >/dev/null 2>&1; then
+                            exec xfdesktop
+                        else
+                            exec xterm
+                        fi
+                    fi
+                    ;;
+            esac
         """.trimIndent() + "\n"
     }
 
@@ -447,7 +544,15 @@ object DesktopConfigHelper {
         "glycin-image-rs",
         "glycin-svg",
         "glycin-heif",
-        "glycin-jxl"
+        "glycin-jxl",
+        "lxqt-session",
+        "lxqt-panel",
+        "pcmanfm-qt",
+        "openbox",
+        "tint2",
+        "i3",
+        "i3bar",
+        "i3status"
     )
 
     /**
@@ -505,11 +610,14 @@ object DesktopConfigHelper {
         userHome: String = "/root",
         targetUser: String = "root",
         audioEnabled: Boolean = true,
-        audioPort: Int = DEFAULT_PULSE_AUDIO_PORT
+        audioPort: Int = DEFAULT_PULSE_AUDIO_PORT,
+        desktopEnv: DesktopEnvironment = DesktopEnvironment.XFCE,
+        layoutPreset: DesktopLayoutPreset = DesktopLayoutPreset.DESKTOP_CLASSIC
     ): String {
         val d = "$"
         return buildString {
             append("export DISPLAY=:$displayNum; ")
+            append("export LOA_DESKTOP_ENV=${desktopEnv.envValue}; export LOA_LAYOUT_PRESET=${layoutPreset.envValue}; ")
             append("_LOA_RT=\"/tmp/runtime-$targetUser\"; mkdir -p \"${d}_LOA_RT\" 2>/dev/null || true; chmod 700 \"${d}_LOA_RT\" 2>/dev/null || true; export XDG_RUNTIME_DIR=\"${d}_LOA_RT\"; ")
             if (audioEnabled) {
                 append("export PULSE_SERVER=tcp:127.0.0.1:$audioPort; export PULSE_LATENCY_MSEC=60; ")

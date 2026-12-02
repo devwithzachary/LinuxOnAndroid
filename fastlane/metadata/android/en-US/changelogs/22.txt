@@ -1,10 +1,10 @@
 What's New
-- Added an embedded Native X11 display engine for desktop sessions with live resizing and clipboard sync.
+- Added Native X11 desktop display with live resizing and clipboard sync.
 - Added audio forwarding so Linux desktop apps can play sound through your Android speaker.
+- Added LXQt, Openbox, and i3 desktop options plus Phone, Tablet, and Desktop scaling presets.
 
 What's Changed
 - Improved container and desktop responsiveness on supported devices.
 
 What's Fixed
-- Fixed terminal startup on some Android 13 devices.
-- Fixed duplicate Enter input on Samsung Keyboard and PC Mode taskbar or keyboard issues.
+- Fixed terminal startup on some Android 13 devices and PC Mode keyboard or taskbar issues.

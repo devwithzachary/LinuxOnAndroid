@@ -13,7 +13,7 @@ class SoftwarePackageTest {
     fun testGetPresets_returnsNonEmptyList() {
         val presets = SoftwarePackage.getPresets()
         assertTrue("Preset package list should not be empty", presets.isNotEmpty())
-        assertEquals(33, presets.size)
+        assertEquals(36, presets.size)
     }
 
     @Test

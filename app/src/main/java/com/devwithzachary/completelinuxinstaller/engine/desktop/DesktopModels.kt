@@ -19,6 +19,56 @@ enum class DesktopBackend(val label: String) {
     VNC("VNC (Legacy)")
 }
 
+enum class DesktopEnvironment(
+    val label: String,
+    val envValue: String,
+    val packageId: String,
+    val shortDesc: String
+) {
+    XFCE("XFCE 4", "xfce", "xfce_desktop", "Full desktop"),
+    LXQT("LXQt", "lxqt", "lxqt_desktop", "Lightweight Qt"),
+    OPENBOX("Openbox", "openbox", "openbox_desktop", "Minimal floating"),
+    I3("i3", "i3", "i3_desktop", "Keyboard tiling")
+}
+
+enum class DesktopLayoutPreset(
+    val label: String,
+    val envValue: String,
+    val recommendedScalePercent: Int,
+    val xftDpi: Int,
+    val panelSizePx: Int,
+    val fontSizePt: Int,
+    val description: String
+) {
+    PHONE_COMPACT(
+        label = "Phone",
+        envValue = "phone",
+        recommendedScalePercent = 150,
+        xftDpi = 120,
+        panelSizePx = 38,
+        fontSizePt = 12,
+        description = "Larger panels, fonts, and touch targets for phone screens"
+    ),
+    TABLET_BALANCED(
+        label = "Tablet",
+        envValue = "tablet",
+        recommendedScalePercent = 125,
+        xftDpi = 108,
+        panelSizePx = 32,
+        fontSizePt = 11,
+        description = "Balanced sizing for tablets and foldables"
+    ),
+    DESKTOP_CLASSIC(
+        label = "Desktop",
+        envValue = "desktop",
+        recommendedScalePercent = 100,
+        xftDpi = 96,
+        panelSizePx = 26,
+        fontSizePt = 10,
+        description = "Compact desktop layout for PC Mode and external monitors"
+    )
+}
+
 
 data class DesktopResolution(
     val width: Int,
@@ -79,5 +129,8 @@ data class DesktopUiState(
     val isFitToScreen: Boolean = true,
     val startupStatusMessage: String? = null,
     val isAudioEnabled: Boolean = true,
-    val isAudioMuted: Boolean = false
+    val isAudioMuted: Boolean = false,
+    val desktopEnvironment: DesktopEnvironment = DesktopEnvironment.XFCE,
+    val installedEnvironments: Set<DesktopEnvironment> = emptySet(),
+    val layoutPreset: DesktopLayoutPreset = DesktopLayoutPreset.DESKTOP_CLASSIC
 )

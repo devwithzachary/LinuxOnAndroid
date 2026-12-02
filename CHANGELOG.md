@@ -8,6 +8,7 @@ All notable changes to the LinuxOnAndroid project will be documented in this fil
 - Added an embedded Native X11 display engine as the default option for graphical desktop sessions, with live screen resizing, a visible pointer in trackpad mode, and a staged desktop startup screen.
 - Added bidirectional clipboard sync between Android and the Linux desktop when using Native X11.
 - Added audio forwarding for desktop sessions so Linux apps can play sound through your Android device speaker, with a quick mute toggle in the desktop toolbar and a setting to turn it on or off.
+- Added LXQt, Openbox, and i3 as installable desktop environments and window managers alongside XFCE 4, with one-tap Phone, Tablet, and Desktop scaling and layout presets.
 
 ### What's Changed
 - Improved container and desktop responsiveness across terminal and graphical sessions by speeding up Linux execution on supported devices and disabling unnecessary desktop animations.
