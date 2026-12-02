@@ -33,6 +33,7 @@ val APP_CHANGELOG_HISTORY: List<ReleaseChangelog> = listOf(
             "Added customizable desktop quick-key toolbar shortcuts, a collapsible quick-keys bar, and 1440p and 4K external monitor resolution presets.",
             "Improved container and desktop responsiveness across terminal and graphical sessions by speeding up Linux execution on supported devices and disabling unnecessary desktop animations.",
             "Improved physical mouse and trackpad scroll and right-click handling in Native X11 sessions.",
+            "Updated the featured container card on the Dashboard so tapping it opens the container overview.",
             "Kept the legacy VNC display engine available as a selectable fallback under Desktop session settings.",
             "Fixed terminal startup failures on some Android 13 devices caused by missing system graphics libraries.",
             "Fixed an issue where pressing Enter on Samsung Keyboard and similar soft keyboards could type the previous terminal command a second time.",

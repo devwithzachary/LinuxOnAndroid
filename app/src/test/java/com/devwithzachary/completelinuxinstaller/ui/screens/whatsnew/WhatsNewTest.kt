@@ -46,7 +46,7 @@ class WhatsNewTest {
         assertEquals("v1.10.0", release.displayVersion)
         assertTrue(release.headline.isNotBlank())
         assertTrue(release.subtitle.isNotBlank())
-        assertEquals(4, release.features.size)
+        assertEquals(5, release.features.size)
         release.features.forEach { feature ->
             assertTrue(feature.badge.isNotBlank())
             assertTrue(feature.title.isNotBlank())

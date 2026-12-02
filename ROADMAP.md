@@ -49,7 +49,7 @@ Focused on visual identity polish and resolving regressions reported on GitHub:
 
 ---
 
-## v1.10.0 - Desktop, Graphics & Distribution Enhancements
+## v1.10.0 - Desktop, Graphics & Distribution Enhancements (Shipped)
 
 Focused on closing the gap between mobile VNC and a true portable Linux workstation, while expanding distribution choices:
 

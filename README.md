@@ -18,7 +18,7 @@
   </p>
 </div>
 
-**Complete Linux Installer** is an open-source Android application designed to download, provision, and run full-featured Linux distributions (including Ubuntu 26.04 LTS, Debian 13, Fedora 45, Alpine Linux 3.24, Arch Linux ARM, Kali Linux, and Void Linux) natively on Android devices **without requiring root permissions**.
+**Complete Linux Installer** is an open-source Android application designed to download, provision, and run full-featured Linux distributions (including Ubuntu 26.04 LTS, Debian 13, Fedora 45, Alpine Linux 3.24, Arch Linux ARM, Kali Linux, Void Linux, and Trisquel 11 LTS) natively on Android devices **without requiring root permissions**.
 
 > [!TIP]
 > 📲 **Now Live on F-Droid & Google Play!**  

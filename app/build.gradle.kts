@@ -56,7 +56,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             signingConfigs.findByName("release")?.let { releaseConfig ->
                 if (releaseConfig.storeFile != null && releaseConfig.storeFile!!.exists()) {
                     signingConfig = releaseConfig

@@ -37,7 +37,7 @@ if [ ! -f "app/src/main/jniLibs/arm64-v8a/libproot.so" ]; then
 fi
 
 # Clean previous CXX build caches to avoid path discrepancies between environments
-rm -rf "$PROJECT_ROOT/app/.cxx"
+rm -rf "$PROJECT_ROOT/app/.cxx" "$PROJECT_ROOT/x11/.cxx"
 
 # Execute Gradle Clean Build for F-Droid/GitHub APK (IS_PLAY_STORE=false) and Play Store AAB (IS_PLAY_STORE=true)
 ./gradlew clean assembleRelease

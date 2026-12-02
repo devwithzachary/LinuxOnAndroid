@@ -5,6 +5,7 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.ui.graphics.vector.ImageVector
 
 data class WhatsNewFeature(
@@ -71,6 +72,17 @@ val CURRENT_WHATS_NEW_RELEASE: WhatsNewRelease = WhatsNewRelease(
                 "Desktop menus, icons, and shell commands respond much faster out of the box."
             ),
             icon = Icons.Rounded.Speed
+        ),
+        WhatsNewFeature(
+            badge = "NEW",
+            title = "New Desktops, Scaling Presets & Trisquel 11",
+            summary = "Added LXQt, Openbox, and i3 alongside XFCE 4, Phone/Tablet/Desktop/Monitor HiDPI scaling presets, customizable toolbar shortcuts, and Trisquel 11 LTS.",
+            stepsToFind = listOf(
+                "Open the Desktop tab to switch between XFCE 4, LXQt, Openbox, and i3 or pick a layout preset.",
+                "Tap Edit in the Desktop quick-keys bar to reorder or add custom toolbar shortcuts.",
+                "Select Trisquel 11 LTS in the Setup Wizard to install a GNU FSDG-compliant environment."
+            ),
+            icon = Icons.Rounded.Tune
         ),
         WhatsNewFeature(
             badge = "FIXED",

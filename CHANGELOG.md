@@ -2,7 +2,7 @@
 
 All notable changes to the LinuxOnAndroid project will be documented in this file.
 
-## [1.10.0] - Unreleased
+## [1.10.0] - 2026-12-02
 
 ### What's New
 - Added an embedded Native X11 display engine as the default option for graphical desktop sessions, with live screen resizing, a visible pointer in trackpad mode, and a staged desktop startup screen.
@@ -15,6 +15,7 @@ All notable changes to the LinuxOnAndroid project will be documented in this fil
 ### What's Changed
 - Improved container and desktop responsiveness across terminal and graphical sessions by speeding up Linux execution on supported devices and disabling unnecessary desktop animations.
 - Improved physical mouse and trackpad scroll and right-click handling in Native X11 sessions, including two-finger tap right-click without accidental menu popups during scrolling.
+- Updated the featured container card on the Dashboard so tapping it opens the container overview.
 - Kept the legacy VNC display engine available as a selectable fallback under Desktop session settings.
 
 ### What's Fixed
