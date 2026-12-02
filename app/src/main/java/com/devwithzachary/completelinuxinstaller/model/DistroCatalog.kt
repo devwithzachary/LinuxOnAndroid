@@ -6,6 +6,7 @@ import com.devwithzachary.completelinuxinstaller.model.distros.ArchDistro
 import com.devwithzachary.completelinuxinstaller.model.distros.DebianDistro
 import com.devwithzachary.completelinuxinstaller.model.distros.FedoraDistro
 import com.devwithzachary.completelinuxinstaller.model.distros.KaliDistro
+import com.devwithzachary.completelinuxinstaller.model.distros.TrisquelDistro
 import com.devwithzachary.completelinuxinstaller.model.distros.UbuntuDistro
 import com.devwithzachary.completelinuxinstaller.model.distros.VoidDistro
 import com.devwithzachary.completelinuxinstaller.model.software.SoftwareRecipeCatalog
@@ -95,6 +96,7 @@ data class DistroDefinition(
                     .replace("echo void | vncpasswd", "echo '$effectiveVncPass' | vncpasswd")
                     .replace("echo kali | vncpasswd", "echo '$effectiveVncPass' | vncpasswd")
                     .replace("echo alpine | vncpasswd", "echo '$effectiveVncPass' | vncpasswd")
+                    .replace("echo trisquel | vncpasswd", "echo '$effectiveVncPass' | vncpasswd")
                     .replace("echo user | vncpasswd", "echo '$effectiveVncPass' | vncpasswd")
             }
             if (container.vncLanAccess) {
@@ -178,6 +180,7 @@ object DistroCatalog {
     val VOID_ROLLING = VoidDistro
     val FEDORA_45 = FedoraDistro
     val FEDORA_44 = FedoraDistro
+    val TRISQUEL_11 = TrisquelDistro
 
     val ALL_DISTROS = listOf(
         UBUNTU_26_04,
@@ -186,7 +189,8 @@ object DistroCatalog {
         ALPINE_3_24,
         ARCH_ARM,
         KALI_ROLLING,
-        VOID_ROLLING
+        VOID_ROLLING,
+        TRISQUEL_11
     )
 
     fun getById(id: String): DistroDefinition {
@@ -194,6 +198,7 @@ object DistroCatalog {
             "debian_12" -> "debian_13"
             "fedora_44" -> "fedora_45"
             "alpine_3_21" -> "alpine_3_24"
+            "trisquel" -> "trisquel_11"
             else -> id
         }
         return ALL_DISTROS.find { it.id == normalizedId || it.name.equals(id, ignoreCase = true) } ?: UBUNTU_26_04

@@ -28,6 +28,91 @@ class PRootEngine(val context: Context) {
         private const val RUNTIME_PREFS_NAME = "proot_runtime_prefs"
         private const val SECCOMP_PREF_KEY_PREFIX = "seccomp_supported_"
 
+        internal fun parseSupplementaryGids(procStatusText: String): List<Int> {
+            val groupsLine = procStatusText.lineSequence()
+                .firstOrNull { it.startsWith("Groups:") }
+                ?: return emptyList()
+            return groupsLine.removePrefix("Groups:")
+                .trim()
+                .split(Regex("\\s+"))
+                .mapNotNull { it.toIntOrNull() }
+                .filter { it > 0 }
+                .distinct()
+        }
+
+        internal fun readHostSupplementaryGids(): List<Int> {
+            return try {
+                val statusFile = File("/proc/self/status")
+                if (!statusFile.exists()) emptyList() else parseSupplementaryGids(statusFile.readText())
+            } catch (_: Throwable) {
+                emptyList()
+            }
+        }
+
+        /**
+         * PRoot `-0` spoofs `uid=0`/`gid=0`, but `/proc/self/status` `Groups:` / `getgroups()`
+         * still exposes Android's host supplementary GIDs (such as `3003` inet, `9997` everybody,
+         * and per-app `20xxx`/`50xxx`). Appending missing GIDs to `/etc/group` prevents guest
+         * login shells (`groups` in `/etc/bash.bashrc` or `id`) from printing
+         * `cannot find name for group ID ...`.
+         */
+        internal fun ensureAndroidSupplementaryGroups(
+            targetRootfs: File,
+            hostGids: Collection<Int> = readHostSupplementaryGids()
+        ): Int {
+            val gids = hostGids.filter { it > 0 }.distinct()
+            if (gids.isEmpty()) return 0
+
+            val etcGroup = File(targetRootfs, "etc/group")
+            if (!etcGroup.exists() || !etcGroup.isFile) return 0
+
+            return try {
+                val existingContent = etcGroup.readText()
+                val existingNames = HashSet<String>()
+                val existingGids = HashSet<Int>()
+                existingContent.lineSequence().forEach { line ->
+                    val trimmed = line.trim()
+                    if (trimmed.isEmpty() || trimmed.startsWith("#")) return@forEach
+                    val parts = trimmed.split(":")
+                    if (parts.size >= 3) {
+                        existingNames.add(parts[0])
+                        parts[2].toIntOrNull()?.let { existingGids.add(it) }
+                    }
+                }
+
+                val additions = StringBuilder()
+                var addedCount = 0
+                for (gid in gids) {
+                    if (gid in existingGids) continue
+                    val preferredName = when (gid) {
+                        3003 -> "aid_inet"
+                        3004 -> "aid_net_raw"
+                        3005 -> "aid_net_admin"
+                        9997 -> "aid_everybody"
+                        else -> "aid_$gid"
+                    }
+                    val groupName = if (preferredName !in existingNames) {
+                        preferredName
+                    } else {
+                        "aid_gid_$gid"
+                    }
+                    if (groupName in existingNames) continue
+                    existingNames.add(groupName)
+                    existingGids.add(gid)
+                    additions.append(groupName).append(":x:").append(gid).append(":\n")
+                    addedCount++
+                }
+
+                if (addedCount > 0) {
+                    val prefix = if (existingContent.isNotEmpty() && !existingContent.endsWith("\n")) "\n" else ""
+                    etcGroup.appendText(prefix + additions.toString())
+                }
+                addedCount
+            } catch (_: Throwable) {
+                0
+            }
+        }
+
         /**
          * Ubuntu 26.04 switched default coreutils to Rust (`uutils`), which rejects PRoot's
          * `--link2symlink` (`.l2s.*`) hardlink paths with `Security violation`. When GNU
@@ -847,6 +932,7 @@ class PRootEngine(val context: Context) {
     private fun ensureContainerIntegrity(targetRootfs: File) {
         try {
             healUbuntuRustCoreutilsSymlinks(targetRootfs)
+            ensureAndroidSupplementaryGroups(targetRootfs)
             val etcDir = File(targetRootfs, "etc").apply { if (!exists()) mkdirs() }
 
             // 1. D-Bus Machine ID (must be valid 32-char hex string, not empty or "uninitialized")

@@ -34,7 +34,7 @@ print_usage() {
     echo "  $0 --all [DEVICE_ID]                     Run both URL integrity tests and live device install tests"
     echo "  $0 --help                                Show this help message"
     echo ""
-    echo "Supported Distro IDs: ubuntu_26_04, debian_13, fedora_45, alpine_3_24, arch_arm, kali_rolling, void_rolling"
+    echo "Supported Distro IDs: ubuntu_26_04, debian_13, fedora_45, alpine_3_24, arch_arm, kali_rolling, void_rolling, trisquel_11"
 }
 
 # Parse command line arguments
@@ -108,6 +108,9 @@ DISTRO_URLS=(
     "void_rolling|Void Linux Rolling|ARM64|https://repo-default.voidlinux.org/live/current/void-aarch64-ROOTFS-20250202.tar.xz|xz"
     "void_rolling|Void Linux Rolling|X86_64|https://repo-default.voidlinux.org/live/current/void-x86_64-ROOTFS-20250202.tar.xz|xz"
     "void_rolling|Void Linux Rolling|ARMV7|https://repo-default.voidlinux.org/live/current/void-armv7l-ROOTFS-20250202.tar.xz|xz"
+    "trisquel_11|Trisquel 11 LTS|ARM64|https://github.com/termux/proot-distro/releases/download/v4.31.0/trisquel-aarch64-pd-v4.31.0.tar.xz|xz"
+    "trisquel_11|Trisquel 11 LTS|X86_64|https://github.com/termux/proot-distro/releases/download/v4.31.0/trisquel-x86_64-pd-v4.31.0.tar.xz|xz"
+    "trisquel_11|Trisquel 11 LTS|ARMV7|https://github.com/termux/proot-distro/releases/download/v4.31.0/trisquel-arm-pd-v4.31.0.tar.xz|xz"
 )
 
 # Test URLs
@@ -210,6 +213,7 @@ run_device_tests() {
         "arch_arm|Arch Linux ARM|http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz|arch.tar.gz|-xzf|/bin/cat /etc/os-release|Arch"
         "kali_rolling|Kali Rolling|https://kali.download/nethunter-images/current/rootfs/kali-nethunter-rootfs-minimal-arm64.tar.xz|kali.tar.xz|-xJf|/bin/cat /etc/os-release|Kali"
         "void_rolling|Void Linux Rolling|https://repo-default.voidlinux.org/live/current/void-aarch64-ROOTFS-20250202.tar.xz|void.tar.xz|-xJf|/bin/cat /etc/os-release|void"
+        "trisquel_11|Trisquel 11 LTS|https://github.com/termux/proot-distro/releases/download/v4.31.0/trisquel-aarch64-pd-v4.31.0.tar.xz|trisquel.tar.xz|-xJf|/bin/cat /etc/os-release|Trisquel"
     )
 
     printf "%-14s | %-22s | %-12s | %s\n" "DISTRO ID" "DISTRO NAME" "PROOT EXEC" "TEST OUTPUT / STATUS"

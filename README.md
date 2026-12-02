@@ -88,6 +88,7 @@ Powered by a native **PRoot** user-space engine, a multi-session **POSIX PTY ter
   * **Arch Linux ARM**: Bleeding-edge rolling release environment powered by the `pacman` package manager.
   * **Kali Linux CLI Tools**: Specialized security auditing and penetration testing tools environment.
   * **Void Linux**: Independent general-purpose distribution with the blazing-fast `xbps` package manager.
+  * **Trisquel 11 LTS**: 100% free GNU FSDG-compliant distribution based on Ubuntu LTS with APT.
 * **📑 Concurrent Multi-Tab Terminal**: Run, switch, and manage multiple independent interactive terminal sessions simultaneously with isolated PTY subprocesses, custom tab titles, session indicators, and container-specific terminal sessions.
 * **⌨️ Termux-Style Grid Hotkeys & Session Safety**: Aligned equal-width 7-column extra keys grid modeled after Termux for consistent muscle memory, custom hotkey editor, and a safety confirmation prompt before stopping active terminal sessions.
 * **🎛️ Installed Containers Dashboard**: Manage multiple Linux distributions installed side-by-side on disk. Includes per-container storage tracking, live RAM and storage gauge dials, isolated process monitoring (`ps aux`), open TCP port listeners with 1-tap browser launcher, and 1-touch service quick-launchers (VNC, Web Terminal, NGINX, SSH).
@@ -176,6 +177,7 @@ Complete Linux Installer provisions environments using official root filesystem 
 | **Arch Linux ARM** | **Arch Linux ARM Project** | Official rolling base rootfs images for ARM architectures. | [Arch Linux ARM](https://archlinuxarm.org/) |
 | **Kali Linux** | **Offensive Security / Kali Linux Team** | Official NetHunter minimal rootfs images with Kali Linux repositories. | [Kali Linux](https://www.kali.org/) / [Kali NetHunter Images](https://kali.download/nethunter-images/) |
 | **Void Linux** | **Void Linux Project** | Official independent rootfs tarballs featuring the XBPS package system. | [Void Linux Downloads](https://voidlinux.org/download/) |
+| **Trisquel 11 LTS** | **Trisquel Project / proot-distro** | GNU FSDG-compliant free software distribution based on Ubuntu LTS. | [Trisquel](https://trisquel.info/) / [proot-distro](https://github.com/termux/proot-distro) |
 
 ### Open-Source Libraries & Subsystems
 

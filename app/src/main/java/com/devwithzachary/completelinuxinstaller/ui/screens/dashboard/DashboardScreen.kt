@@ -177,6 +177,7 @@ fun DashboardScreen(
                             containerMetrics = containerMetrics,
                             isContainerDesktopSetup = isContainerDesktopSetup,
                             onInstallClick = onInstallClick,
+                            onContainerClick = onContainerClick,
                             onOpenTerminalClick = onOpenTerminalClick,
                             onOpenDesktopClick = onOpenDesktopClick
                         )
@@ -208,6 +209,7 @@ fun DashboardScreen(
                         containerMetrics = containerMetrics,
                         isContainerDesktopSetup = isContainerDesktopSetup,
                         onInstallClick = onInstallClick,
+                        onContainerClick = onContainerClick,
                         onOpenTerminalClick = onOpenTerminalClick,
                         onOpenDesktopClick = onOpenDesktopClick
                     )
@@ -243,6 +245,7 @@ private fun DashboardHeroSection(
     containerMetrics: Map<String, SystemResourceMetrics>,
     isContainerDesktopSetup: (String) -> Boolean,
     onInstallClick: () -> Unit,
+    onContainerClick: (String, ContainerDetailTab) -> Unit,
     onOpenTerminalClick: () -> Unit,
     onOpenDesktopClick: () -> Unit
 ) {
@@ -304,7 +307,10 @@ private fun DashboardHeroSection(
         formatContainerSubtitle(defaultContainer, isHero = true, archLabel = archLabel)
     }
 
-    LoaHeroContainer {
+    LoaHeroContainer(
+        modifier = Modifier.handHover(),
+        onClick = { onContainerClick(defaultContainer.id, ContainerDetailTab.OVERVIEW) }
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,

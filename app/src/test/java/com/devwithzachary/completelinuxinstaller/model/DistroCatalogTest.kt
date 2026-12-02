@@ -6,9 +6,9 @@ import org.junit.Test
 class DistroCatalogTest {
 
     @Test
-    fun testAllDistros_containsExpectedSevenDistros() {
+    fun testAllDistros_containsExpectedDistros() {
         val distros = DistroCatalog.ALL_DISTROS
-        assertEquals(7, distros.size)
+        assertEquals(8, distros.size)
 
         val ids = distros.map { it.id }
         assertTrue("Must contain ubuntu_26_04", ids.contains("ubuntu_26_04"))
@@ -18,6 +18,7 @@ class DistroCatalogTest {
         assertTrue("Must contain arch_arm", ids.contains("arch_arm"))
         assertTrue("Must contain kali_rolling", ids.contains("kali_rolling"))
         assertTrue("Must contain void_rolling", ids.contains("void_rolling"))
+        assertTrue("Must contain trisquel_11", ids.contains("trisquel_11"))
     }
 
     @Test
@@ -25,6 +26,7 @@ class DistroCatalogTest {
         assertEquals("debian_13", DistroCatalog.getById("debian_12").id)
         assertEquals("fedora_45", DistroCatalog.getById("fedora_44").id)
         assertEquals("alpine_3_24", DistroCatalog.getById("alpine_3_21").id)
+        assertEquals("trisquel_11", DistroCatalog.getById("trisquel").id)
     }
 
     @Test
@@ -56,6 +58,7 @@ class DistroCatalogTest {
         assertEquals(PackageManagerType.PACMAN, DistroCatalog.ARCH_ARM.packageManager)
         assertEquals(PackageManagerType.APT, DistroCatalog.KALI_ROLLING.packageManager)
         assertEquals(PackageManagerType.XBPS, DistroCatalog.VOID_ROLLING.packageManager)
+        assertEquals(PackageManagerType.APT, DistroCatalog.TRISQUEL_11.packageManager)
     }
 
     @Test
@@ -506,7 +509,8 @@ class DistroCatalogTest {
             DistroCatalog.ALPINE_3_24,
             DistroCatalog.VOID_ROLLING,
             DistroCatalog.FEDORA_45,
-            DistroCatalog.KALI_ROLLING
+            DistroCatalog.KALI_ROLLING,
+            DistroCatalog.TRISQUEL_11
         )
         for (distro in distrosWithChecksums) {
             for (arch in distro.downloadUrls.keys) {
@@ -524,6 +528,40 @@ class DistroCatalogTest {
         assertTrue("Fallback command must download from GitHub releases", ttydCmd.contains("https://github.com/tsl0922/ttyd/releases/download/"))
         assertTrue("Fallback command must verify SHA256 checksum", ttydCmd.contains("sha256sum -c"))
         assertTrue("Fallback command must include aarch64 pinned hash", ttydCmd.contains("b38acadd89d1d396a0f5649aa52c539edbad07f4bc7348b27b4f4b7219dd4165"))
+    }
+
+    @Test
+    fun testTrisquelDistro_configuresLibreFsdgAramoReposAndSoftware() {
+        val trisquel = DistroCatalog.TRISQUEL_11
+        val setup = trisquel.firstLaunchScriptBuilder("rootpw", "user", "userpw", true)
+        assertTrue("Trisquel must configure aramo main repo", setup.contains("archive.trisquel.org/trisquel aramo main"))
+        assertTrue("Trisquel must pin aramo-backports priority to 100", setup.contains("Pin: release n=aramo-backports"))
+        assertFalse("Trisquel must not include non-free repos", setup.contains("non-free"))
+        assertFalse("Trisquel must not include restricted repos", setup.contains("restricted"))
+        assertFalse("Trisquel must not include multiverse repos", setup.contains("multiverse"))
+
+        val browserInstall = trisquel.getSoftwarePackageInstallCommand("firefox_browser")
+        assertNotNull(browserInstall)
+        assertTrue("Trisquel browser recipe must install libre abrowser", browserInstall!!.contains("abrowser"))
+
+        val pythonInstall = trisquel.getSoftwarePackageInstallCommand("python_dev")
+        assertNotNull(pythonInstall)
+        assertFalse("Trisquel python_dev must omit stripped python3-pip", pythonInstall!!.contains("python3-pip"))
+        assertFalse("Trisquel python_dev must omit python3-venv", pythonInstall.contains("python3-venv"))
+        val pythonBinaries = trisquel.getSoftwarePackageExpectedBinaries("python_dev")
+        assertNotNull(pythonBinaries)
+        assertFalse("Trisquel python_dev expected binaries must omit pip3", pythonBinaries!!.contains("usr/bin/pip3"))
+
+        val dockerInstall = trisquel.getSoftwarePackageInstallCommand("docker_tools")
+        assertNotNull(dockerInstall)
+        assertFalse("Trisquel docker_tools must omit stripped python3-pip", dockerInstall!!.contains("python3-pip"))
+        assertTrue("Trisquel docker_tools must include python3-setuptools for udocker", dockerInstall.contains("python3-setuptools"))
+
+        val libreofficeInstall = trisquel.getSoftwarePackageInstallCommand("libreoffice_suite")
+        assertNotNull(libreofficeInstall)
+        assertTrue("Trisquel libreoffice_suite must target aramo-updates", libreofficeInstall!!.contains("-t aramo-updates libreoffice"))
+
+        assertEquals("Trisquel xfce_desktop version must be 7", 7, trisquel.getSoftwarePackageVersion("xfce_desktop"))
     }
 }
 
