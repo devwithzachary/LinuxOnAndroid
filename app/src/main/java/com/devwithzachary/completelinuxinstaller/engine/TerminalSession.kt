@@ -159,10 +159,9 @@ class TerminalSession(
                 val args = cmdList.toTypedArray()
 
                 val hostName = ContainerManager.formatContainerHostname(containerName)
-                val envMap = pRootEngine.getEnvironmentVariables(loginUser = loginUser).toMutableMap()
+                val envMap = pRootEngine.getEnvironmentVariables(loginUser = loginUser, targetRootfs = rootfsDir).toMutableMap()
                 envMap["TERM"] = "xterm-256color"
                 envMap["COLORTERM"] = "truecolor"
-                envMap["PROOT_NO_SECCOMP"] = "1"
                 envMap["PROOT_FORCE_SETID"] = "1"
                 envMap["PROOT_LINK2SYMLINK"] = "1"
                 envMap["HOSTNAME"] = hostName

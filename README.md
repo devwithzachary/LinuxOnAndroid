@@ -185,6 +185,7 @@ Complete Linux Installer provisions environments using official root filesystem 
 | **libandroid-shmem (`libandroid-shmem.so`)** | System V shared memory emulation wrapper for Android ashmem/memfd kernel interfaces. | [libandroid-shmem](https://github.com/termux/libandroid-shmem) |
 | **talloc (`libtalloc.so`)** | Hierarchical pool-based memory allocator developed by the Samba project, required by PRoot. | [Samba talloc](https://talloc.samba.org/) / [LGPL-3.0](https://www.gnu.org/licenses/lgpl-3.0.html) |
 | **Termux Project** | Architectural references for PRoot execution and PTY subprocess management on Android. | [Termux](https://github.com/termux) / [GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.html) |
+| **Termux:X11 / Lorie (`libXlorie.so`)** | Embedded X.Org display server (`xserver`, `pixman`, `xkbcomp`, and `Lorie` Android renderer) maintained by the Termux Team, Oleg Oshmyanko (`twaik`), X.Org Foundation, and contributors. | [Termux:X11](https://github.com/termux/termux-x11) / [GPL-3.0](x11/LICENSE) |
 | **JetBrains Mono** | Bundled monospace font used in the terminal renderer. | [JetBrains/JetBrainsMono](https://github.com/JetBrains/JetBrainsMono) / [SIL OFL 1.1](licenses/fonts/JetBrainsMono-OFL-1.1.txt) |
 | **Plus Jakarta Sans** | Bundled geometric sans-serif font used for UI display headlines. | [tokotype/PlusJakartaSans](https://github.com/tokotype/PlusJakartaSans) / [SIL OFL 1.1](licenses/fonts/PlusJakartaSans-OFL-1.1.txt) |
 | **Ubuntu Mono** | Bundled monospace font option for the terminal. | [Ubuntu Font Family](https://design.ubuntu.com/font/) / [Ubuntu Font Licence](licenses/fonts/UbuntuFontLicence.txt) |
@@ -207,7 +208,8 @@ Complete Linux Installer is distributed across multiple official channels:
 ### Prerequisites
 * **Android Studio**: Ladybug (2024.2.1) or newer recommended.
 * **JDK**: Java 21 (matching the Gradle JVM toolchain).
-* **Android NDK**: Version 28.2.13676358 (configured for C++ CMake compilation of `pty.cpp`).
+* **Android NDK**: Version 28.2.13676358 (configured for C++ CMake compilation of `pty.cpp` and `:x11` `libXlorie.so`).
+* **Native Build Tools**: `bison`, `patch`, `cmake`, `ninja`, and `python3` (required by the `:x11` `libXlorie.so` CMake build).
 
 ### Build Steps
 

@@ -82,6 +82,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.devwithzachary.completelinuxinstaller.engine.desktop.DesktopBackend
 import com.devwithzachary.completelinuxinstaller.engine.desktop.DesktopResolution
 import com.devwithzachary.completelinuxinstaller.engine.desktop.DesktopSessionManager
 import com.devwithzachary.completelinuxinstaller.engine.desktop.DesktopStatus
@@ -113,6 +114,7 @@ fun DesktopScreen(
 
     val state by desktopSessionManager.desktopState.collectAsState()
     val isRunning by desktopSessionManager.isDesktopRunning.collectAsState()
+    val x11Server by desktopSessionManager.x11Server.collectAsState()
 
     var showKeyboard by remember { mutableStateOf(false) }
 
@@ -146,7 +148,10 @@ fun DesktopScreen(
         if (lastOrientation != currentOrientation) {
             lastOrientation = currentOrientation
 
-            if (state.sessionStatus == DesktopStatus.RUNNING && state.resolution.isAutomatic) {
+            if (state.sessionStatus == DesktopStatus.RUNNING &&
+                state.resolution.isAutomatic &&
+                state.backend == DesktopBackend.VNC
+            ) {
                 val newW = estimatedCanvasWidthPx
                 val newH = estimatedCanvasHeightPx
                 val newRes = DesktopResolution(
@@ -214,7 +219,9 @@ fun DesktopScreen(
                     onToggleFitToScreen = { desktopSessionManager.toggleFitToScreen() },
                     onChangeResolution = { res ->
                         desktopSessionManager.setResolution(res)
-                        desktopSessionManager.restartDesktopSession()
+                        if (state.backend == DesktopBackend.VNC) {
+                            desktopSessionManager.restartDesktopSession()
+                        }
                     },
                     onChangeUiScale = { scale ->
                         desktopSessionManager.setUiScalePercent(scale)
@@ -231,11 +238,23 @@ fun DesktopScreen(
                             desktopSessionManager.updateAvailableScreenSpace(size.width, size.height)
                         }
                 ) {
-                    DesktopCanvasView(
-                        vncClient = desktopSessionManager.vncClient,
-                        touchMode = state.touchMode,
-                        isFitToScreen = state.isFitToScreen
-                    )
+                    if (state.backend == DesktopBackend.NATIVE_X11) {
+                        NativeX11CanvasView(
+                            x11Server = x11Server,
+                            resolution = state.resolution,
+                            uiScalePercent = state.uiScalePercent,
+                            touchMode = state.touchMode,
+                            onSurfaceViewReady = { view ->
+                                desktopSessionManager.attachX11SurfaceView(view)
+                            }
+                        )
+                    } else {
+                        DesktopCanvasView(
+                            vncClient = desktopSessionManager.vncClient,
+                            touchMode = state.touchMode,
+                            isFitToScreen = state.isFitToScreen
+                        )
+                    }
 
                     if (state.sessionStatus == DesktopStatus.STARTING_SERVER) {
                         Box(
@@ -254,7 +273,11 @@ fun DesktopScreen(
                                     strokeWidth = 6.dp
                                 )
                                 Text(
-                                    text = "Starting TigerVNC display server (:1)...",
+                                    text = state.startupStatusMessage ?: if (state.backend == DesktopBackend.NATIVE_X11) {
+                                        "Starting Native X11 display server (:0)..."
+                                    } else {
+                                        "Starting TigerVNC display server (:1)..."
+                                    },
                                     color = MaterialTheme.colorScheme.onSurface,
                                     style = MaterialTheme.typography.titleMedium
                                 )
@@ -263,6 +286,11 @@ fun DesktopScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.bodySmall
                                 )
+                                if (state.backend == DesktopBackend.NATIVE_X11 && x11Server != null) {
+                                    TextButton(onClick = { desktopSessionManager.dismissStartupOverlay() }) {
+                                        Text("Show Desktop Now")
+                                    }
+                                }
                             }
                         }
                     }
@@ -417,6 +445,7 @@ fun DesktopScreen(
                             state = state,
                             container = currentContainer,
                             effectiveResolution = desktopSessionManager.getEffectiveResolution(state.resolution),
+                            onBackendChange = { backend -> desktopSessionManager.setDesktopBackend(backend) },
                             onResolutionChange = { res -> desktopSessionManager.setResolution(res) },
                             onUiScaleChange = { scale -> desktopSessionManager.setUiScalePercent(scale) },
                             onTouchModeChange = { mode -> desktopSessionManager.setTouchMode(mode) },
@@ -695,6 +724,7 @@ private fun DesktopLauncherSection(
     state: DesktopUiState,
     container: ContainerInstance,
     effectiveResolution: DesktopResolution,
+    onBackendChange: (DesktopBackend) -> Unit = {},
     onResolutionChange: (DesktopResolution) -> Unit,
     onUiScaleChange: (Int) -> Unit = {},
     onTouchModeChange: (DesktopTouchMode) -> Unit = {},
@@ -809,6 +839,56 @@ private fun DesktopLauncherSection(
             LoaSectionHeader(title = "Session Configuration")
 
             LoaSegmentedGroup {
+                // Display Engine selection (Native X11 vs Legacy VNC)
+                item { shape ->
+                    Surface(
+                        shape = shape,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Display Engine",
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                                LoaMonospaceChip(text = state.backend.label)
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                DesktopBackend.entries.forEach { backend ->
+                                    val isDefault = backend == DesktopBackend.NATIVE_X11
+                                    val labelText = if (isDefault) "${backend.label} (Default)" else backend.label
+                                    FilterChip(
+                                        selected = state.backend == backend,
+                                        onClick = { onBackendChange(backend) },
+                                        label = {
+                                            Text(
+                                                text = labelText,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Resolution selection
                 item { shape ->
                     Surface(

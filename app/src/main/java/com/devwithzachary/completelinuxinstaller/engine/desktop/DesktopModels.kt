@@ -14,6 +14,11 @@ enum class DesktopTouchMode(val label: String) {
     DIRECT_TOUCH("Touch Screen")
 }
 
+enum class DesktopBackend(val label: String) {
+    NATIVE_X11("Native X11"),
+    VNC("VNC (Legacy)")
+}
+
 
 data class DesktopResolution(
     val width: Int,
@@ -59,6 +64,7 @@ data class DesktopUiState(
     val resolution: DesktopResolution = DesktopResolution.AUTO,
     val uiScalePercent: Int = 100,
     val touchMode: DesktopTouchMode = DesktopTouchMode.TRACKPAD,
+    val backend: DesktopBackend = DesktopBackend.NATIVE_X11,
     val selectedUser: String = "root",
     val availableUsers: List<String> = listOf("root"),
     val displayPort: Int = 5901,
@@ -70,5 +76,6 @@ data class DesktopUiState(
     val isCtrlActive: Boolean = false,
     val isAltActive: Boolean = false,
     val isShiftActive: Boolean = false,
-    val isFitToScreen: Boolean = true
+    val isFitToScreen: Boolean = true,
+    val startupStatusMessage: String? = null
 )

@@ -42,3 +42,33 @@ These native libraries are built directly from source by `scripts/build_native_l
 * **Target Output**: `libtalloc.so`
 * **Purpose**: Hierarchical reference-counted memory allocation library utilized internally by PRoot.
 * **Vendoring Rationale**: Upstream talloc is developed within the multi-gigabyte Samba monorepo and employs a complex Waf build system requiring Python and host configuration checks. The core C sources (`talloc.c`, `talloc.h`, `config.h`, `replace.h`) are vendored directly so `scripts/build_native_libs.sh` can compile `libtalloc.so` cleanly with the Android NDK Clang toolchain in an isolated, offline environment.
+
+---
+
+## 4. Termux:X11 / Lorie (`x11/src/main/cpp`)
+
+* **Upstream Repository**: [https://github.com/termux/termux-x11](https://github.com/termux/termux-x11)
+* **Recorded Upstream Commit**: `71828abf67f43d1d8198b2e88d3888cef4441c13` (branch: `master`)
+* **Upstream Authors**: Termux Team, Oleg Oshmyanko (`twaik`), and contributors
+* **License**: GNU General Public License v3.0 (GPL-3.0)
+* **License File**: [`x11/LICENSE`](../x11/LICENSE)
+* **Target Output**: `libXlorie.so` (built via CMake in `:x11`)
+* **Vendored Submodule Commits**:
+  * `bzip2`: `6a8690fc8d26c815e798c588f796eabe9d684cf0`
+  * `libepoxy`: `c84bc9459357a40e46e2fec0408d04fbdde2c973`
+  * `libfontenc`: `780d1f6f192a331de7b298a96e23ebc44d2a884b`
+  * `libtirpc`: `5ca4ca92f629d9d83e83544b9239abaaacf0a527`
+  * `libx11`: `b8d5a7046a98a244ee8ca3c9c07fd617c800dde2`
+  * `libxau`: `a9c65683e68b3a4349afee5d7673b393fb924d2e`
+  * `libxcvt`: `dd8631c61465cc0de5e476c7a98e56528d62b163`
+  * `libxdmcp`: `1192d3bc407348ff316bd3bffc791b3ac73f591b`
+  * `libxfont`: `975cc6526e892c6fad8fa49d0fef58565fbaa003`
+  * `libxkbfile`: `42e5dedd7fd3c7c73f3870a8751893c03c1afc69`
+  * `libxshmfence`: `89f064748554e11832a3ec783945e1f4c7fe846e`
+  * `libxtrans`: `cf05ba4a10c90da2c63805a5375e983b174e28b0`
+  * `pixman`: `9cc163c9da0fb4da430641715313d95a6ec466d9`
+  * `xkbcomp`: `2c7789785981ad1fce3858c726615b49293f7de0`
+  * `xorgproto`: `6d3907b6d5dc4aa7d7ee6ee5d7d8714e7466630b`
+  * `xserver`: `7dbd8d0dd1929c2011009fd1770c8aa470df97fb`
+* **Purpose**: Embedded X.Org display server (`libXlorie.so`) rendering directly to an Android `Surface` over shared memory without VNC.
+* **Modifications**: Updated JNI class/method bindings in `lorie/cmdentrypoint.cpp` and `lorie/activity.cpp` to target `com.devwithzachary.completelinuxinstaller.x11.X11ServerBridge` and `X11SurfaceView`, removed Termux-specific `libtermux-exec.so` `LD_PRELOAD` and `MainActivity` freeform-windowing hooks, and added inline cursor compositing in `lorie/renderer.cpp` when no separate cursor surface is attached.

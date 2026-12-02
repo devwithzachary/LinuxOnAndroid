@@ -83,9 +83,15 @@ class DesktopSessionManagerTest {
     @Test
     fun testStandardXstartupAndVncWrapper_trimDaemonsAndAvoidPkillF() {
         val xstartup = DesktopConfigHelper.buildStandardXstartupScript()
+        assertTrue(xstartup.contains("# loa-xstartup-v2"))
+        assertTrue(xstartup.contains("chmod 700"))
         assertTrue(xstartup.contains("export GIO_USE_VFS=local"))
         assertTrue(xstartup.contains("export GTK_A11Y=none"))
         assertTrue(xstartup.contains("export GTK_USE_PORTAL=0"))
+        assertTrue(xstartup.contains("gtk-enable-animations=0"))
+        assertTrue(xstartup.contains("/Gtk/EnableAnimations"))
+        assertTrue(xstartup.contains("/desktop-icons/show-thumbnails"))
+        assertTrue(xstartup.contains(".loa_xfce_perf_v1"))
         assertTrue(xstartup.contains("/startup/ssh-agent/enabled"))
         assertTrue(xstartup.contains("/startup/gpg-agent/enabled"))
         assertTrue(xstartup.contains("Hidden=true"))
@@ -129,5 +135,46 @@ class DesktopSessionManagerTest {
         assertNotNull(blenderCmd)
         assertTrue(blenderCmd!!.contains("--gpu-backend opengl"))
         assertTrue(blenderCmd.contains("LIBGL_ALWAYS_SOFTWARE=1"))
+    }
+
+    @Test
+    fun testNativeX11DefaultsAndSessionCommand() {
+        val state = DesktopUiState()
+        assertEquals(DesktopBackend.NATIVE_X11, state.backend)
+        assertEquals("Native X11", DesktopBackend.NATIVE_X11.label)
+        assertEquals("VNC (Legacy)", DesktopBackend.VNC.label)
+
+        val cmd = DesktopConfigHelper.buildNativeX11SessionCommand(
+            displayNum = 0,
+            userHome = "/home/alice",
+            targetUser = "alice"
+        )
+        assertTrue(cmd.contains("export DISPLAY=:0;"))
+        assertTrue(cmd.contains("/tmp/runtime-alice"))
+        assertTrue(cmd.contains("chmod 700"))
+        assertTrue(cmd.contains("export XDG_RUNTIME_DIR="))
+        assertTrue(cmd.contains("HOME=/home/alice"))
+        assertTrue(cmd.contains("USER=alice"))
+        assertTrue(cmd.contains("xstartup"))
+        assertFalse("Native X11 session command must not contain single quotes (breaks su -c '...')", cmd.contains("'"))
+        assertFalse("Native X11 session command must not delete /tmp/.X11-unix/X* owned by :x11", cmd.contains("/tmp/.X11-unix"))
+    }
+
+    @Test
+    fun testResolveXkbConfigRoot_prefersXkeyboardConfig2AndHandlesMissing() {
+        val tempRoot = java.nio.file.Files.createTempDirectory("xkb_test").toFile()
+        try {
+            assertNull(DesktopConfigHelper.resolveXkbConfigRoot(tempRoot))
+
+            val x11Xkb = java.io.File(tempRoot, "usr/share/X11/xkb").apply { mkdirs() }
+            java.io.File(x11Xkb, "rules").mkdirs()
+            assertEquals(x11Xkb.absolutePath, DesktopConfigHelper.resolveXkbConfigRoot(tempRoot)?.absolutePath)
+
+            val xkb2 = java.io.File(tempRoot, "usr/share/xkeyboard-config-2").apply { mkdirs() }
+            java.io.File(xkb2, "rules").mkdirs()
+            assertEquals(xkb2.absolutePath, DesktopConfigHelper.resolveXkbConfigRoot(tempRoot)?.absolutePath)
+        } finally {
+            tempRoot.deleteRecursively()
+        }
     }
 }

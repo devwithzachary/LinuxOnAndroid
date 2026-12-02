@@ -169,8 +169,7 @@ class SoftwareInstaller(private val pRootEngine: PRootEngine) {
             pb.directory(targetDir)
             
             val env = pb.environment()
-            pRootEngine.applyPRootEnvironment(env)
-            env["PROOT_NO_SECCOMP"] = "1"
+            pRootEngine.applyPRootEnvironment(env, targetRootfs = targetDir)
             env["PROOT_FORCE_SETID"] = "1"
             env["PROOT_LINK2SYMLINK"] = "1"
             env["HOSTNAME"] = ContainerManager.formatContainerHostname(distroDef?.name ?: "Linux")

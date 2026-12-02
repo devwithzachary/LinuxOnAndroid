@@ -1,10 +1,13 @@
 package com.devwithzachary.completelinuxinstaller.engine
 
 import android.content.Context
+import android.os.Build
 import android.os.Environment
+import android.os.Looper
 import android.util.Log
 import com.devwithzachary.completelinuxinstaller.engine.desktop.DesktopConfigHelper
 import java.io.File
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -22,6 +25,8 @@ class PRootEngine(val context: Context) {
     companion object {
         private const val TAG = "PRootEngine"
         private const val PROOT_BIN_NAME = "proot"
+        private const val RUNTIME_PREFS_NAME = "proot_runtime_prefs"
+        private const val SECCOMP_PREF_KEY_PREFIX = "seccomp_supported_"
 
         /**
          * Ubuntu 26.04 switched default coreutils to Rust (`uutils`), which rejects PRoot's
@@ -652,7 +657,119 @@ class PRootEngine(val context: Context) {
         return cmdList
     }
 
-    fun getEnvironmentVariables(loginUser: String? = null): Map<String, String> {
+    @Volatile
+    private var cachedSeccompSupported: Boolean? = null
+    private val seccompProbeLock = Any()
+
+    private fun seccompPrefKey(): String {
+        val fingerprint = try {
+            Build.FINGERPRINT?.takeIf { it.isNotBlank() } ?: "unknown"
+        } catch (_: Throwable) {
+            "unknown"
+        }
+        return "$SECCOMP_PREF_KEY_PREFIX$fingerprint"
+    }
+
+    fun isSeccompAccelerationSupported(targetRootfs: File? = null): Boolean {
+        cachedSeccompSupported?.let { return it }
+
+        val prefKey = seccompPrefKey()
+        try {
+            val prefs = context.getSharedPreferences(RUNTIME_PREFS_NAME, Context.MODE_PRIVATE)
+            if (prefs.contains(prefKey)) {
+                val saved = prefs.getBoolean(prefKey, false)
+                cachedSeccompSupported = saved
+                return saved
+            }
+        } catch (_: Throwable) {}
+
+        val isMainThread = try {
+            Looper.getMainLooper()?.thread == Thread.currentThread()
+        } catch (_: Throwable) {
+            false
+        }
+        if (isMainThread) {
+            return false
+        }
+
+        synchronized(seccompProbeLock) {
+            cachedSeccompSupported?.let { return it }
+
+            val rootfs = targetRootfs ?: rootfsDir
+            val proot = prootBinary
+            if (!ContainerManager.isRealRootfs(rootfs) || !proot.exists() || !proot.canExecute()) {
+                return false
+            }
+
+            val nativeLibDir = context.applicationInfo.nativeLibraryDir
+            val loaderFile = File(nativeLibDir, "libproot_loader.so")
+            val loader32File = File(nativeLibDir, "libproot_loader32.so")
+            val l2sDir = File(filesDir, "l2s").apply { mkdirs() }
+
+            val supported = try {
+                val cmd = listOf(
+                    proot.absolutePath,
+                    "-0",
+                    "-l",
+                    "-r",
+                    rootfs.absolutePath,
+                    "-b",
+                    "/proc",
+                    "-b",
+                    "/dev",
+                    "-w",
+                    "/root",
+                    "/bin/sh",
+                    "-c",
+                    "true && [ -d /etc ]"
+                )
+                val pb = ProcessBuilder(cmd)
+                pb.directory(tmpDir)
+                val env = pb.environment()
+                env.remove("PROOT_NO_SECCOMP")
+                env["LD_LIBRARY_PATH"] = nativeLibDir
+                env["PROOT_TMP_DIR"] = tmpDir.absolutePath
+                env["PROOT_L2S_DIR"] = l2sDir.absolutePath
+                env["PROOT_FORCE_SETID"] = "1"
+                env["PROOT_LINK2SYMLINK"] = "1"
+                if (loaderFile.exists() && loaderFile.length() > 0L) {
+                    env["PROOT_LOADER"] = loaderFile.absolutePath
+                }
+                if (loader32File.exists() && loader32File.length() > 0L) {
+                    env["PROOT_LOADER32"] = loader32File.absolutePath
+                }
+                pb.redirectErrorStream(true)
+                val proc = pb.start()
+                try { proc.outputStream.close() } catch (_: Exception) {}
+                val finished = proc.waitFor(3, TimeUnit.SECONDS)
+                if (!finished) {
+                    proc.destroyForcibly()
+                    false
+                } else {
+                    proc.exitValue() == 0
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "PRoot seccomp-bpf probe failed; falling back to PROOT_NO_SECCOMP=1", t)
+                false
+            }
+
+            cachedSeccompSupported = supported
+            try {
+                context.getSharedPreferences(RUNTIME_PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean(prefKey, supported)
+                    .apply()
+            } catch (_: Throwable) {}
+            Log.i(TAG, "PRoot seccomp-bpf acceleration supported=$supported")
+            return supported
+        }
+    }
+
+    fun ensureSeccompProbeCompleted(targetRootfs: File): Boolean {
+        return isSeccompAccelerationSupported(targetRootfs)
+    }
+
+    fun getEnvironmentVariables(loginUser: String? = null, targetRootfs: File? = null): Map<String, String> {
         val nativeLibDir = context.applicationInfo.nativeLibraryDir
         val loaderFile = File(nativeLibDir, "libproot_loader.so")
         val loader32File = File(nativeLibDir, "libproot_loader32.so")
@@ -684,7 +801,6 @@ class PRootEngine(val context: Context) {
             "PROOT_TMP_DIR" to tmpDir.absolutePath,
             "PROOT_L2S_DIR" to l2sDir.absolutePath,
             "PROOT_UNSETENV" to "LD_LIBRARY_PATH:TMPDIR:TMP",
-            "PROOT_NO_SECCOMP" to "1",
             "PROOT_FORCE_SETID" to "1",
             "PROOT_LINK2SYMLINK" to "1",
             "USER" to targetUser,
@@ -704,6 +820,10 @@ class PRootEngine(val context: Context) {
             "LIBGL_ALWAYS_SOFTWARE" to "1"
         )
 
+        if (!isSeccompAccelerationSupported(targetRootfs)) {
+            env["PROOT_NO_SECCOMP"] = "1"
+        }
+
         if (loaderFile.exists() && loaderFile.length() > 0L) {
             env["PROOT_LOADER"] = loaderFile.absolutePath
         }
@@ -714,9 +834,14 @@ class PRootEngine(val context: Context) {
         return env
     }
 
-    fun applyPRootEnvironment(env: MutableMap<String, String>, loginUser: String? = null) {
+    fun applyPRootEnvironment(
+        env: MutableMap<String, String>,
+        loginUser: String? = null,
+        targetRootfs: File? = null
+    ) {
         env.remove("LD_PRELOAD")
-        env.putAll(getEnvironmentVariables(loginUser = loginUser))
+        env.remove("PROOT_NO_SECCOMP")
+        env.putAll(getEnvironmentVariables(loginUser = loginUser, targetRootfs = targetRootfs))
     }
 
     private fun ensureContainerIntegrity(targetRootfs: File) {
@@ -859,7 +984,7 @@ class PRootEngine(val context: Context) {
             val hasVnc = vncXstartup.exists() || usrBinVnc.exists() || usrLocalBinVnc.exists()
             if (hasVnc) {
                 val content = try { vncXstartup.readText() } catch (_: Exception) { "" }
-                if (!content.contains("GLYCIN_DISABLE_SANDBOX") || !content.contains("GLYCIN_SANDBOX=disable") || !content.contains("GIO_USE_VFS=local") || !content.contains("GTK_A11Y=none") || !content.contains("/startup/gpg-agent/enabled") || content.contains("--exit-with-session") || content.contains("exec xfdesktop") || !content.contains("export PATH=") || !content.contains("command -v startxfce4") || !content.contains("xfconfd")) {
+                if (!content.contains("loa-xstartup-v2") || !content.contains("GLYCIN_DISABLE_SANDBOX") || !content.contains("GLYCIN_SANDBOX=disable") || !content.contains("GIO_USE_VFS=local") || !content.contains("GTK_A11Y=none") || !content.contains("/startup/gpg-agent/enabled") || content.contains("--exit-with-session") || content.contains("exec xfdesktop") || !content.contains("export PATH=") || !content.contains("command -v startxfce4") || !content.contains("xfconfd")) {
                     val standardXstartup = DesktopConfigHelper.buildStandardXstartupScript()
 
                     try {

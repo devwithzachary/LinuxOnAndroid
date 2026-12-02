@@ -112,9 +112,9 @@ docker run --rm \
     bash -c '
         set -e
         trap '\''chown -R "$HOST_UID:$HOST_GID" "$FDROID_BUILD_DIR" /opt/android-sdk /root/.gradle/caches 2>/dev/null || true'\'' EXIT
-        echo "🔧 Installing build prerequisites (make, gawk)..."
+        echo "🔧 Installing build prerequisites (make, gawk, bison, patch)..."
         apt-get update -qq
-        apt-get install -y -qq make gawk >/dev/null
+        apt-get install -y -qq make gawk bison patch >/dev/null
         git config --global --add safe.directory "*"
         git config --system --add safe.directory "*" 2>/dev/null || true
 

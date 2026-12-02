@@ -1,0 +1,3 @@
+-keep class com.devwithzachary.completelinuxinstaller.x11.X11ServerBridge { *; }
+-keep class com.devwithzachary.completelinuxinstaller.x11.X11SurfaceView { *; }
+-keep class com.devwithzachary.completelinuxinstaller.x11.X11SurfaceView$* { *; }

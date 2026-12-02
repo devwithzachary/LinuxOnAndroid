@@ -1,7 +1,15 @@
 package com.devwithzachary.completelinuxinstaller.engine.desktop
 
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.IBinder
 import android.util.Log
+import android.view.KeyEvent
+import com.devwithzachary.completelinuxinstaller.x11.IX11ServerInterface
+import com.devwithzachary.completelinuxinstaller.x11.X11ServerService
+import com.devwithzachary.completelinuxinstaller.x11.X11SurfaceView
 import com.devwithzachary.completelinuxinstaller.model.ContainerInstance
 import com.devwithzachary.completelinuxinstaller.engine.ContainerManager
 import com.devwithzachary.completelinuxinstaller.engine.InstallStepState
@@ -31,6 +39,7 @@ class DesktopSessionManager(
         private const val PREFS_NAME = "desktop_session_prefs"
         private const val KEY_UI_SCALE_PERCENT = "ui_scale_percent"
         private const val KEY_TOUCH_MODE = "touch_mode"
+        private const val KEY_DESKTOP_BACKEND = "desktop_backend"
         const val DEFAULT_VNC_PORT = 5901
     }
 
@@ -42,10 +51,22 @@ class DesktopSessionManager(
     } catch (_: Exception) {
         DesktopTouchMode.TRACKPAD
     }
+    private val savedBackendName = prefs.getString(KEY_DESKTOP_BACKEND, DesktopBackend.NATIVE_X11.name)
+    private val initialBackend = try {
+        DesktopBackend.valueOf(savedBackendName ?: DesktopBackend.NATIVE_X11.name)
+    } catch (_: Exception) {
+        DesktopBackend.NATIVE_X11
+    }
 
     private val managerScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
     private var sessionJob: Job? = null
     private var vncServerProcess: Process? = null
+    private var x11ServiceConnection: ServiceConnection? = null
+    private var x11ServiceBound = false
+    private var activeX11SurfaceView: X11SurfaceView? = null
+
+    private val _x11Server = MutableStateFlow<IX11ServerInterface?>(null)
+    val x11Server: StateFlow<IX11ServerInterface?> = _x11Server.asStateFlow()
 
     val vncClient = VncClient()
 
@@ -53,7 +74,8 @@ class DesktopSessionManager(
         DesktopUiState(
             resolution = DesktopResolution.AUTO.copy(scalePercent = savedUiScale),
             uiScalePercent = savedUiScale,
-            touchMode = initialTouchMode
+            touchMode = initialTouchMode,
+            backend = initialBackend
         )
     )
     val desktopState: StateFlow<DesktopUiState> = _desktopState.asStateFlow()
@@ -153,7 +175,12 @@ class DesktopSessionManager(
                 SoftwarePackage.isBinaryPresent(rootfsDir, "usr/bin/xfwm4")
 
         val packageVersions = RootfsMigrationManager.readPackageVersions(rootfsDir)
-        val isInstalled = (hasVnc && hasXfce) || packageVersions.containsKey("xfce_desktop")
+        val backend = _desktopState.value.backend
+        val isInstalled = if (backend == DesktopBackend.NATIVE_X11) {
+            hasXfce || packageVersions.containsKey("xfce_desktop")
+        } else {
+            (hasVnc && hasXfce) || packageVersions.containsKey("xfce_desktop")
+        }
         return isInstalled
     }
 
@@ -262,7 +289,10 @@ class DesktopSessionManager(
                 resolution = if (it.resolution.isAutomatic) it.resolution.copy(scalePercent = clamped) else it.resolution
             )
         }
-        if (_desktopState.value.sessionStatus == DesktopStatus.RUNNING && _desktopState.value.resolution.isAutomatic) {
+        if (_desktopState.value.sessionStatus == DesktopStatus.RUNNING &&
+            _desktopState.value.resolution.isAutomatic &&
+            _desktopState.value.backend == DesktopBackend.VNC
+        ) {
             restartDesktopSessionWithResolution(getEffectiveResolution(scalePercent = clamped))
         }
     }
@@ -270,6 +300,28 @@ class DesktopSessionManager(
     fun setTouchMode(mode: DesktopTouchMode) {
         prefs.edit().putString(KEY_TOUCH_MODE, mode.name).apply()
         _desktopState.update { it.copy(touchMode = mode) }
+    }
+
+    fun setDesktopBackend(backend: DesktopBackend) {
+        prefs.edit().putString(KEY_DESKTOP_BACKEND, backend.name).apply()
+        _desktopState.update { it.copy(backend = backend) }
+    }
+
+    fun attachX11SurfaceView(view: X11SurfaceView?) {
+        activeX11SurfaceView = view
+    }
+
+    fun dismissStartupOverlay() {
+        if (_desktopState.value.sessionStatus == DesktopStatus.STARTING_SERVER && _x11Server.value != null) {
+            _isDesktopRunning.value = true
+            _desktopState.update {
+                it.copy(
+                    sessionStatus = DesktopStatus.RUNNING,
+                    errorMessage = null,
+                    startupStatusMessage = null
+                )
+            }
+        }
     }
 
 
@@ -280,26 +332,50 @@ class DesktopSessionManager(
     fun toggleCtrl() {
         val next = !_desktopState.value.isCtrlActive
         _desktopState.update { it.copy(isCtrlActive = next) }
-        vncClient.sendKeyEvent(VncKeyMapper.KEY_CONTROL_LEFT, next)
+        if (_desktopState.value.backend == DesktopBackend.NATIVE_X11) {
+            activeX11SurfaceView?.sendHardwareKey(0, KeyEvent.KEYCODE_CTRL_LEFT, next)
+        } else {
+            vncClient.sendKeyEvent(VncKeyMapper.KEY_CONTROL_LEFT, next)
+        }
     }
 
     fun toggleAlt() {
         val next = !_desktopState.value.isAltActive
         _desktopState.update { it.copy(isAltActive = next) }
-        vncClient.sendKeyEvent(VncKeyMapper.KEY_ALT_LEFT, next)
+        if (_desktopState.value.backend == DesktopBackend.NATIVE_X11) {
+            activeX11SurfaceView?.sendHardwareKey(0, KeyEvent.KEYCODE_ALT_LEFT, next)
+        } else {
+            vncClient.sendKeyEvent(VncKeyMapper.KEY_ALT_LEFT, next)
+        }
     }
 
     fun toggleShift() {
         val next = !_desktopState.value.isShiftActive
         _desktopState.update { it.copy(isShiftActive = next) }
-        vncClient.sendKeyEvent(VncKeyMapper.KEY_SHIFT_LEFT, next)
+        if (_desktopState.value.backend == DesktopBackend.NATIVE_X11) {
+            activeX11SurfaceView?.sendHardwareKey(0, KeyEvent.KEYCODE_SHIFT_LEFT, next)
+        } else {
+            vncClient.sendKeyEvent(VncKeyMapper.KEY_SHIFT_LEFT, next)
+        }
     }
 
     fun sendSpecialKey(keysym: Int) {
         managerScope.launch {
-            vncClient.sendKeyEvent(keysym, down = true)
-            delay(50)
-            vncClient.sendKeyEvent(keysym, down = false)
+            if (_desktopState.value.backend == DesktopBackend.NATIVE_X11) {
+                val view = activeX11SurfaceView
+                val keyCode = keysymToAndroidKeyCode(keysym)
+                if (view != null && keyCode != null) {
+                    view.sendHardwareKey(0, keyCode, true)
+                    delay(50)
+                    view.sendHardwareKey(0, keyCode, false)
+                } else if (view != null && keysym in 0x20..0x7E) {
+                    view.sendUtf8Text(keysym.toChar().toString())
+                }
+            } else {
+                vncClient.sendKeyEvent(keysym, down = true)
+                delay(50)
+                vncClient.sendKeyEvent(keysym, down = false)
+            }
 
             // Auto-release modifier keys if pressed
             if (_desktopState.value.isCtrlActive) {
@@ -316,13 +392,55 @@ class DesktopSessionManager(
 
     fun sendTextString(text: String) {
         managerScope.launch {
-            for (char in text) {
-                val keysym = VncKeyMapper.charToKeysym(char)
-                vncClient.sendKeyEvent(keysym, down = true)
-                delay(10)
-                vncClient.sendKeyEvent(keysym, down = false)
-                delay(10)
+            if (_desktopState.value.backend == DesktopBackend.NATIVE_X11) {
+                activeX11SurfaceView?.sendUtf8Text(text)
+            } else {
+                for (char in text) {
+                    val keysym = VncKeyMapper.charToKeysym(char)
+                    vncClient.sendKeyEvent(keysym, down = true)
+                    delay(10)
+                    vncClient.sendKeyEvent(keysym, down = false)
+                    delay(10)
+                }
             }
+        }
+    }
+
+    private fun keysymToAndroidKeyCode(keysym: Int): Int? {
+        return when (keysym) {
+            VncKeyMapper.KEY_RETURN -> KeyEvent.KEYCODE_ENTER
+            VncKeyMapper.KEY_TAB -> KeyEvent.KEYCODE_TAB
+            VncKeyMapper.KEY_ESCAPE -> KeyEvent.KEYCODE_ESCAPE
+            VncKeyMapper.KEY_BACKSPACE -> KeyEvent.KEYCODE_DEL
+            VncKeyMapper.KEY_DELETE -> KeyEvent.KEYCODE_FORWARD_DEL
+            VncKeyMapper.KEY_HOME -> KeyEvent.KEYCODE_MOVE_HOME
+            VncKeyMapper.KEY_END -> KeyEvent.KEYCODE_MOVE_END
+            VncKeyMapper.KEY_PAGE_UP -> KeyEvent.KEYCODE_PAGE_UP
+            VncKeyMapper.KEY_PAGE_DOWN -> KeyEvent.KEYCODE_PAGE_DOWN
+            VncKeyMapper.KEY_LEFT -> KeyEvent.KEYCODE_DPAD_LEFT
+            VncKeyMapper.KEY_UP -> KeyEvent.KEYCODE_DPAD_UP
+            VncKeyMapper.KEY_RIGHT -> KeyEvent.KEYCODE_DPAD_RIGHT
+            VncKeyMapper.KEY_DOWN -> KeyEvent.KEYCODE_DPAD_DOWN
+            VncKeyMapper.KEY_F1 -> KeyEvent.KEYCODE_F1
+            VncKeyMapper.KEY_F2 -> KeyEvent.KEYCODE_F2
+            VncKeyMapper.KEY_F3 -> KeyEvent.KEYCODE_F3
+            VncKeyMapper.KEY_F4 -> KeyEvent.KEYCODE_F4
+            VncKeyMapper.KEY_F5 -> KeyEvent.KEYCODE_F5
+            VncKeyMapper.KEY_F6 -> KeyEvent.KEYCODE_F6
+            VncKeyMapper.KEY_F7 -> KeyEvent.KEYCODE_F7
+            VncKeyMapper.KEY_F8 -> KeyEvent.KEYCODE_F8
+            VncKeyMapper.KEY_F9 -> KeyEvent.KEYCODE_F9
+            VncKeyMapper.KEY_F10 -> KeyEvent.KEYCODE_F10
+            VncKeyMapper.KEY_F11 -> KeyEvent.KEYCODE_F11
+            VncKeyMapper.KEY_F12 -> KeyEvent.KEYCODE_F12
+            VncKeyMapper.KEY_CONTROL_LEFT -> KeyEvent.KEYCODE_CTRL_LEFT
+            VncKeyMapper.KEY_ALT_LEFT -> KeyEvent.KEYCODE_ALT_LEFT
+            VncKeyMapper.KEY_SHIFT_LEFT -> KeyEvent.KEYCODE_SHIFT_LEFT
+            in 'a'.code..'z'.code -> KeyEvent.KEYCODE_A + (keysym - 'a'.code)
+            in 'A'.code..'Z'.code -> KeyEvent.KEYCODE_A + (keysym - 'A'.code)
+            in '0'.code..'9'.code -> KeyEvent.KEYCODE_0 + (keysym - '0'.code)
+            ' '.code -> KeyEvent.KEYCODE_SPACE
+            else -> null
         }
     }
 
@@ -448,6 +566,7 @@ class DesktopSessionManager(
     private suspend fun prepareVncEnvironment(container: ContainerInstance, cleanPass: String, targetUser: String) {
         withContext(Dispatchers.IO) {
             DesktopConfigHelper.killOrphanedDesktopProcesses()
+            pRootEngine.ensureSeccompProbeCompleted(container.rootDir)
         }
         val userHome = if (targetUser == "root") "/root" else "/home/$targetUser"
         val prepScript = buildString {
@@ -480,6 +599,12 @@ class DesktopSessionManager(
         sessionJob = managerScope.launch {
             try {
                 _desktopState.update { it.copy(sessionStatus = DesktopStatus.STARTING_SERVER, errorMessage = null) }
+
+                val backend = _desktopState.value.backend
+                if (backend == DesktopBackend.NATIVE_X11) {
+                    launchNativeX11AndConnect(container, loginUser)
+                    return@launch
+                }
 
                 val cleanPass = container.effectiveVncPassword.ifBlank { "user" }
                 val width = resolution.width
@@ -576,7 +701,8 @@ class DesktopSessionManager(
                 _desktopState.update {
                     it.copy(
                         sessionStatus = DesktopStatus.ERROR,
-                        errorMessage = e.message ?: "Failed starting desktop server"
+                        errorMessage = e.message ?: "Failed starting desktop server",
+                        startupStatusMessage = null
                     )
                 }
                 _isDesktopRunning.value = false
@@ -584,15 +710,222 @@ class DesktopSessionManager(
         }
     }
 
+    private suspend fun bindX11ServerService(xkbConfigRoot: String): IX11ServerInterface {
+        unbindX11ServerService()
+        val deferred = CompletableDeferred<IX11ServerInterface>()
+        val conn = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+                val iface = IX11ServerInterface.Stub.asInterface(service)
+                if (!deferred.isCompleted && iface != null) {
+                    deferred.complete(iface)
+                }
+            }
+
+            override fun onServiceDisconnected(name: ComponentName?) {
+                _x11Server.value = null
+            }
+        }
+        x11ServiceConnection = conn
+        val intent = Intent(context, X11ServerService::class.java).apply {
+            putExtra(X11ServerService.EXTRA_TMP_DIR, pRootEngine.tmpDir.absolutePath)
+            putExtra(X11ServerService.EXTRA_DISPLAY_NUMBER, 0)
+            putExtra(X11ServerService.EXTRA_XKB_CONFIG_ROOT, xkbConfigRoot)
+        }
+        val bound = context.bindService(intent, conn, Context.BIND_AUTO_CREATE)
+        x11ServiceBound = bound
+        if (!bound) {
+            throw IllegalStateException("Failed to bind X11ServerService")
+        }
+        return withTimeout(10_000L) { deferred.await() }
+    }
+
+    private fun unbindX11ServerService() {
+        val server = _x11Server.value
+        _x11Server.value = null
+        if (server != null) {
+            runCatching {
+                server.windowChanged(null)
+                server.stopServer()
+            }
+        }
+        val conn = x11ServiceConnection
+        x11ServiceConnection = null
+        if (conn != null && x11ServiceBound) {
+            x11ServiceBound = false
+            runCatching { context.unbindService(conn) }
+        }
+    }
+
+    private suspend fun launchNativeX11AndConnect(
+        container: ContainerInstance,
+        loginUser: String
+    ) {
+        withContext(Dispatchers.IO) {
+            DesktopConfigHelper.killOrphanedDesktopProcesses()
+            pRootEngine.ensureSeccompProbeCompleted(container.rootDir)
+        }
+
+        val xkbDir = DesktopConfigHelper.resolveXkbConfigRoot(container.rootDir)
+            ?: throw IllegalStateException(
+                "XKB keyboard data was not found in ${container.name} (/usr/share/X11/xkb). Install xkb-data / xkeyboard-config or switch to VNC (Legacy)."
+            )
+
+        _desktopState.update {
+            it.copy(startupStatusMessage = "Starting Native X11 display server (:0)...")
+        }
+        val binder = bindX11ServerService(xkbDir.absolutePath)
+        var ready = false
+        val startMs = System.currentTimeMillis()
+        while (System.currentTimeMillis() - startMs < 10_000L) {
+            if (!binder.asBinder().isBinderAlive) {
+                unbindX11ServerService()
+                throw IllegalStateException("Embedded X11 service (:x11) terminated unexpectedly.")
+            }
+            val startupErr = runCatching { binder.startupError }.getOrNull()
+            if (!startupErr.isNullOrBlank()) {
+                unbindX11ServerService()
+                throw IllegalStateException(startupErr)
+            }
+            if (runCatching { binder.isServerReady }.getOrDefault(false)) {
+                ready = true
+                break
+            }
+            delay(100)
+        }
+        if (!ready) {
+            unbindX11ServerService()
+            throw IllegalStateException("Embedded X11 server (:0) did not become ready within 10 seconds.")
+        }
+
+        _x11Server.value = binder
+        _desktopState.update {
+            it.copy(startupStatusMessage = "Starting XFCE desktop environment...")
+        }
+
+        val targetDir = container.rootDir
+        val userHome = if (loginUser == "root") "/root" else "/home/$loginUser"
+        withContext(Dispatchers.IO) {
+            val standardXstartup = DesktopConfigHelper.buildStandardXstartupScript()
+            val xstartupFile = File(targetDir, "etc/vnc/xstartup")
+            val etcContent = runCatching { if (xstartupFile.exists()) xstartupFile.readText() else "" }.getOrDefault("")
+            if (!xstartupFile.exists() || !etcContent.contains("loa-xstartup-v2")) {
+                xstartupFile.parentFile?.mkdirs()
+                xstartupFile.writeText(standardXstartup)
+                runCatching {
+                    xstartupFile.setReadable(true, false)
+                    xstartupFile.setExecutable(true, false)
+                }
+            }
+            val userVncDir = File(targetDir, "${userHome.removePrefix("/")}/.vnc").apply { mkdirs() }
+            val userXstartup = File(userVncDir, "xstartup")
+            val userContent = runCatching { if (userXstartup.exists()) userXstartup.readText() else "" }.getOrDefault("")
+            if (!userXstartup.exists() || (userContent.contains("DesktopConfigHelper") || userContent.contains("startxfce4") && !userContent.contains("loa-xstartup-v2"))) {
+                userXstartup.writeText(xstartupFile.readText())
+                runCatching {
+                    userXstartup.setReadable(true, false)
+                    userXstartup.setExecutable(true, false)
+                }
+            }
+        }
+
+        val x11Cmd = DesktopConfigHelper.buildNativeX11SessionCommand(
+            displayNum = 0,
+            userHome = userHome,
+            targetUser = loginUser
+        )
+        val shellPath = when {
+            File(targetDir, "usr/bin/bash").exists() || File(targetDir, "bin/bash").exists() -> "/bin/bash"
+            File(targetDir, "usr/bin/dash").exists() || File(targetDir, "bin/dash").exists() -> "/bin/dash"
+            else -> "/bin/sh"
+        }
+        val suBin = when {
+            File(targetDir, "usr/bin/su").exists() -> "/usr/bin/su"
+            File(targetDir, "bin/su").exists() -> "/bin/su"
+            else -> "su"
+        }
+        val fullCommand = if (loginUser != "root") {
+            "$suBin -s $shellPath $loginUser -c '$x11Cmd'"
+        } else {
+            x11Cmd
+        }
+
+        val cmdList = pRootEngine.buildPRootCommand(
+            config = PRootConfig(
+                rootfsDir = targetDir,
+                tmpDir = pRootEngine.tmpDir,
+                workingDir = userHome
+            ),
+            command = listOf(shellPath, "-c", fullCommand)
+        )
+        val pb = ProcessBuilder(cmdList)
+        pb.directory(pRootEngine.tmpDir)
+        pRootEngine.applyPRootEnvironment(pb.environment(), loginUser = loginUser, targetRootfs = targetDir)
+        pb.redirectErrorStream(true)
+        val proc = pb.start()
+        vncServerProcess = proc
+
+        managerScope.launch(Dispatchers.IO) {
+            try {
+                proc.inputStream.bufferedReader().useLines { lines ->
+                    lines.forEach { line -> Log.d(TAG, "[NativeX11] $line") }
+                }
+            } catch (_: Exception) {}
+        }
+
+        val x11LogFile = File(targetDir, "${userHome.removePrefix("/")}/.vnc/x11_display_0.log")
+        val xfceStartMs = System.currentTimeMillis()
+        while (System.currentTimeMillis() - xfceStartMs < 45_000L) {
+            if (_desktopState.value.sessionStatus == DesktopStatus.RUNNING) {
+                return
+            }
+            if (!isProcessAlive(proc) && proc.exitValue() != 0) {
+                val logTail = runCatching {
+                    if (x11LogFile.exists()) x11LogFile.readLines().takeLast(12).joinToString("\n") else ""
+                }.getOrDefault("")
+                unbindX11ServerService()
+                throw IllegalStateException("XFCE session exited with code ${proc.exitValue()}.\n$logTail".trim())
+            }
+            val stage = withContext(Dispatchers.IO) {
+                DesktopConfigHelper.detectDesktopStartupStage()
+            }
+            val stageMsg = when (stage) {
+                DesktopConfigHelper.DesktopStartupStage.STARTING_SESSION -> "Starting XFCE desktop session..."
+                DesktopConfigHelper.DesktopStartupStage.WINDOW_MANAGER_READY -> "Loading window manager & panels..."
+                DesktopConfigHelper.DesktopStartupStage.PANEL_READY -> "Loading desktop background & icons..."
+                DesktopConfigHelper.DesktopStartupStage.DESKTOP_READY -> "Finishing desktop startup..."
+            }
+            _desktopState.update { it.copy(startupStatusMessage = stageMsg) }
+            if (stage == DesktopConfigHelper.DesktopStartupStage.DESKTOP_READY) {
+                delay(1000)
+                break
+            }
+            delay(300)
+        }
+
+        _isDesktopRunning.value = true
+        _desktopState.update {
+            it.copy(
+                sessionStatus = DesktopStatus.RUNNING,
+                errorMessage = null,
+                startupStatusMessage = null
+            )
+        }
+    }
+
     fun stopDesktopSession() {
         val container = resolveContainer(_desktopState.value.activeContainerId)
+        val wasVnc = _desktopState.value.backend == DesktopBackend.VNC
         vncClient.disconnect()
         sessionJob?.cancel()
 
         managerScope.launch {
             _desktopState.update { it.copy(sessionStatus = DesktopStatus.STOPPING) }
             if (container != null) {
-                val stopScript = "vncserver -kill :1 2>/dev/null || true; pkill -9 -x Xvnc 2>/dev/null || pkill -9 -x Xtigervnc 2>/dev/null || true; rm -f /tmp/.X1-lock /tmp/.X11-unix/X1 /tmp/.X11-unix/X* /root/.vnc/*.pid /home/*/.vnc/*.pid 2>/dev/null || true"
+                val stopScript = if (wasVnc) {
+                    "vncserver -kill :1 2>/dev/null || true; pkill -9 -x Xvnc 2>/dev/null || pkill -9 -x Xtigervnc 2>/dev/null || true; rm -f /tmp/.X1-lock /tmp/.X11-unix/X1 /tmp/.X11-unix/X* /root/.vnc/*.pid /home/*/.vnc/*.pid 2>/dev/null || true"
+                } else {
+                    "pkill -9 -x xfce4-session 2>/dev/null || true; pkill -9 -x xfwm4 2>/dev/null || true; pkill -9 -x xfdesktop 2>/dev/null || true; rm -f /tmp/.X0-lock /tmp/.X11-unix/X0 2>/dev/null || true"
+                }
                 executeOneShotCommand(container, stopScript, timeoutMs = 5000L)
             }
             vncServerProcess?.let { proc ->
@@ -601,11 +934,18 @@ class DesktopSessionManager(
                 }
             }
             vncServerProcess = null
+            unbindX11ServerService()
             withContext(Dispatchers.IO) {
                 DesktopConfigHelper.killOrphanedDesktopProcesses()
             }
             _isDesktopRunning.value = false
-            _desktopState.update { it.copy(sessionStatus = DesktopStatus.IDLE, errorMessage = null) }
+            _desktopState.update {
+                it.copy(
+                    sessionStatus = DesktopStatus.IDLE,
+                    errorMessage = null,
+                    startupStatusMessage = null
+                )
+            }
         }
     }
 

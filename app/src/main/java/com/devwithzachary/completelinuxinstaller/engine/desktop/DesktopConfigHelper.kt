@@ -7,9 +7,16 @@ object DesktopConfigHelper {
     fun buildStandardXstartupScript(): String {
         return """
             #!/bin/sh
+            # loa-xstartup-v2
             export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/lib/xfce4/xfconf:/usr/lib64/xfce4/xfconf:/usr/libexec/xfce4/xfconf:${'$'}PATH"
             unset SESSION_MANAGER
             unset DBUS_SESSION_BUS_ADDRESS
+            if [ -z "${'$'}XDG_RUNTIME_DIR" ] || [ "${'$'}XDG_RUNTIME_DIR" = "/tmp" ]; then
+                _LOA_RT="/tmp/runtime-${'$'}{USER:-root}"
+                mkdir -p "${'$'}_LOA_RT" 2>/dev/null || true
+                chmod 700 "${'$'}_LOA_RT" 2>/dev/null || true
+                export XDG_RUNTIME_DIR="${'$'}_LOA_RT"
+            fi
             export XDG_SESSION_TYPE=x11
             export XDG_CURRENT_DESKTOP=XFCE
             export DESKTOP_SESSION=xfce
@@ -41,16 +48,30 @@ object DesktopConfigHelper {
             fi
 
             xsetroot -solid "#1e293b" 2>/dev/null || true
-            xfconf-query -c xfwm4 -p /general/use_compositing -n -t bool -s false 2>/dev/null || true
-            xfconf-query -c xfce4-session -p /startup/ssh-agent/enabled -n -t bool -s false 2>/dev/null || true
-            xfconf-query -c xfce4-session -p /startup/gpg-agent/enabled -n -t bool -s false 2>/dev/null || true
-            xfconf-query -c thunar -p /misc-thumbnail-mode -n -t string -s THUMBNAIL_MODE_NEVER 2>/dev/null || true
-            mkdir -p "${'$'}HOME/.config/autostart" 2>/dev/null || true
-            for _ad in localsearch-3.desktop tracker-miner-fs-3.desktop at-spi-dbus-bus.desktop geoclue-demo-agent.desktop xfce-polkit.desktop xfce4-power-manager.desktop light-locker.desktop nm-applet.desktop blueman.desktop; do
-                if [ -f "/etc/xdg/autostart/${'$'}_ad" ] && [ ! -f "${'$'}HOME/.config/autostart/${'$'}_ad" ]; then
-                    printf '[Desktop Entry]\nHidden=true\n' > "${'$'}HOME/.config/autostart/${'$'}_ad" 2>/dev/null || true
+            if [ ! -f "${'$'}HOME/.config/.loa_xfce_perf_v1" ]; then
+                mkdir -p "${'$'}HOME/.config/gtk-3.0" "${'$'}HOME/.config/autostart" 2>/dev/null || true
+                _GTK3_INI="${'$'}HOME/.config/gtk-3.0/settings.ini"
+                if [ ! -f "${'$'}_GTK3_INI" ]; then
+                    printf '[Settings]\ngtk-enable-animations=0\ngtk-cursor-blink=0\ngtk-enable-event-sounds=0\ngtk-enable-input-feedback-sounds=0\n' > "${'$'}_GTK3_INI" 2>/dev/null || true
+                elif ! grep -q "gtk-enable-animations" "${'$'}_GTK3_INI" 2>/dev/null; then
+                    printf '\ngtk-enable-animations=0\ngtk-cursor-blink=0\ngtk-enable-event-sounds=0\ngtk-enable-input-feedback-sounds=0\n' >> "${'$'}_GTK3_INI" 2>/dev/null || true
                 fi
-            done
+                xfconf-query -c xfwm4 -p /general/use_compositing -n -t bool -s false 2>/dev/null || true
+                xfconf-query -c xfce4-session -p /startup/ssh-agent/enabled -n -t bool -s false 2>/dev/null || true
+                xfconf-query -c xfce4-session -p /startup/gpg-agent/enabled -n -t bool -s false 2>/dev/null || true
+                xfconf-query -c thunar -p /misc-thumbnail-mode -n -t string -s THUMBNAIL_MODE_NEVER 2>/dev/null || true
+                xfconf-query -c xfce4-desktop -p /desktop-icons/show-thumbnails -n -t bool -s false 2>/dev/null || true
+                xfconf-query -c xsettings -p /Gtk/EnableAnimations -n -t bool -s false 2>/dev/null || true
+                xfconf-query -c xsettings -p /Net/EnableEventSounds -n -t bool -s false 2>/dev/null || true
+                xfconf-query -c xsettings -p /Net/EnableInputFeedbackSounds -n -t bool -s false 2>/dev/null || true
+                xfconf-query -c xsettings -p /Net/CursorBlink -n -t bool -s false 2>/dev/null || true
+                for _ad in localsearch-3.desktop tracker-miner-fs-3.desktop at-spi-dbus-bus.desktop geoclue-demo-agent.desktop xfce-polkit.desktop xfce4-power-manager.desktop light-locker.desktop nm-applet.desktop blueman.desktop; do
+                    if [ -f "/etc/xdg/autostart/${'$'}_ad" ] && [ ! -f "${'$'}HOME/.config/autostart/${'$'}_ad" ]; then
+                        printf '[Desktop Entry]\nHidden=true\n' > "${'$'}HOME/.config/autostart/${'$'}_ad" 2>/dev/null || true
+                    fi
+                done
+                touch "${'$'}HOME/.config/.loa_xfce_perf_v1" 2>/dev/null || true
+            fi
 
             if command -v startxfce4 >/dev/null 2>&1; then
                 exec startxfce4
@@ -470,5 +491,106 @@ object DesktopConfigHelper {
         } else {
             combined.takeLast(maxChars)
         }
+    }
+
+    /**
+     * Builds the guest shell command to launch XFCE against the embedded `:0` Native X11 server
+     * (`libXlorie.so`) listening on `/tmp/.X11-unix/X<displayNum>`.
+     * Does NOT delete `/tmp/.X11-unix/X*` because that socket is owned by the host `:x11` service.
+     */
+    fun buildNativeX11SessionCommand(
+        displayNum: Int = 0,
+        userHome: String = "/root",
+        targetUser: String = "root"
+    ): String {
+        val d = "$"
+        return buildString {
+            append("export DISPLAY=:$displayNum; ")
+            append("_LOA_RT=\"/tmp/runtime-$targetUser\"; mkdir -p \"${d}_LOA_RT\" 2>/dev/null || true; chmod 700 \"${d}_LOA_RT\" 2>/dev/null || true; export XDG_RUNTIME_DIR=\"${d}_LOA_RT\"; ")
+            append("export HOME=$userHome; ")
+            append("export USER=$targetUser; ")
+            append("export LOGNAME=$targetUser; ")
+            append("mkdir -p $userHome/.vnc 2>/dev/null || true; ")
+            append("X11_LOG=\"$userHome/.vnc/x11_display_${displayNum}.log\"; ")
+            append(": > \"${d}X11_LOG\" 2>/dev/null || true; ")
+            append("if [ -x $userHome/.vnc/xstartup ]; then ")
+            append("sh $userHome/.vnc/xstartup >> \"${d}X11_LOG\" 2>&1; ")
+            append("elif [ -x /etc/vnc/xstartup ]; then ")
+            append("sh /etc/vnc/xstartup >> \"${d}X11_LOG\" 2>&1; ")
+            append("else ")
+            append("exec startxfce4 >> \"${d}X11_LOG\" 2>&1; ")
+            append("fi")
+        }
+    }
+
+    /**
+     * Locates the XKB keyboard configuration directory inside a container rootfs on the host filesystem.
+     * Checks `usr/share/xkeyboard-config-2` first so absolute guest symlinks at `usr/share/X11/xkb`
+     * pointing to `/usr/share/xkeyboard-config-2` do not fail host-side access checks.
+     */
+    fun resolveXkbConfigRoot(rootfsDir: File): File? {
+        val candidates = listOf(
+            File(rootfsDir, "usr/share/xkeyboard-config-2"),
+            File(rootfsDir, "usr/share/X11/xkb"),
+            File(rootfsDir, "etc/X11/xkb")
+        )
+        return candidates.firstOrNull { dir ->
+            dir.isDirectory && (dir.list()?.isNotEmpty() == true)
+        }
+    }
+
+    enum class DesktopStartupStage {
+        STARTING_SESSION,
+        WINDOW_MANAGER_READY,
+        PANEL_READY,
+        DESKTOP_READY
+    }
+
+    private val ALT_DESKTOP_COMM_NAMES = setOf(
+        "lxqt-session",
+        "mate-session",
+        "openbox",
+        "i3"
+    )
+
+    /**
+     * Inspects `/proc/<pid>/comm` to report how far XFCE (or another desktop/WM) has booted.
+     */
+    fun detectDesktopStartupStage(): DesktopStartupStage {
+        val myPid = android.os.Process.myPid()
+        val procEntries = try {
+            File("/proc").listFiles()
+        } catch (_: Exception) {
+            null
+        } ?: return DesktopStartupStage.STARTING_SESSION
+
+        val activeComms = HashSet<String>()
+        for (entry in procEntries) {
+            val pid = entry.name.toIntOrNull() ?: continue
+            if (pid == myPid) continue
+            try {
+                activeComms.add(File(entry, "comm").readText().trim())
+            } catch (_: Exception) {
+                // Process exited or belongs to another UID
+            }
+        }
+
+        if ("xfdesktop" in activeComms || activeComms.any { it in ALT_DESKTOP_COMM_NAMES }) {
+            return DesktopStartupStage.DESKTOP_READY
+        }
+        if ("xfce4-panel" in activeComms) {
+            return DesktopStartupStage.PANEL_READY
+        }
+        if ("xfwm4" in activeComms || "xfce4-session" in activeComms) {
+            return DesktopStartupStage.WINDOW_MANAGER_READY
+        }
+        return DesktopStartupStage.STARTING_SESSION
+    }
+
+    /**
+     * Checks `/proc/<pid>/comm` for any active desktop window manager or panel process belonging to this UID.
+     */
+    fun isDesktopEnvironmentProcessRunning(): Boolean {
+        return detectDesktopStartupStage() == DesktopStartupStage.DESKTOP_READY
     }
 }
