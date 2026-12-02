@@ -1,11 +1,11 @@
 What's New
 - Added Native X11 desktop display with live resizing and clipboard sync.
-- Added audio forwarding so Linux desktop apps can play sound through Android.
-- Added LXQt, Openbox, and i3 desktops plus Phone, Tablet, and Desktop scaling presets.
+- Added audio forwarding for Linux desktop apps.
+- Added LXQt, Openbox, i3, HiDPI presets, and customizable toolbar shortcuts.
 - Added Trisquel 11 LTS (GNU FSDG-compliant).
 
 What's Changed
-- Improved container and desktop responsiveness on supported devices.
+- Improved container speed, mouse/trackpad scroll, and right-click handling.
 
 What's Fixed
 - Fixed Android 13 terminal startup and PC Mode keyboard or taskbar issues.

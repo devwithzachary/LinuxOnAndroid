@@ -43,6 +43,8 @@ class DesktopSessionManager(
         private const val KEY_AUDIO_ENABLED = "audio_enabled"
         private const val KEY_DESKTOP_ENV = "desktop_environment"
         private const val KEY_LAYOUT_PRESET = "layout_preset"
+        private const val KEY_TOOLBAR_SHORTCUTS = "toolbar_shortcuts"
+        private const val KEY_SHOW_QUICK_KEYS_RIBBON = "show_quick_keys_ribbon"
         const val DEFAULT_VNC_PORT = 5901
     }
 
@@ -59,6 +61,10 @@ class DesktopSessionManager(
     } catch (_: Exception) {
         DesktopLayoutPreset.DESKTOP_CLASSIC
     }
+    private val savedToolbarShortcuts = DesktopToolbarShortcut.deserialize(
+        prefs.getString(KEY_TOOLBAR_SHORTCUTS, null)
+    )
+    private val savedQuickKeysRibbonVisible = prefs.getBoolean(KEY_SHOW_QUICK_KEYS_RIBBON, true)
     private val savedTouchModeName = prefs.getString(KEY_TOUCH_MODE, DesktopTouchMode.TRACKPAD.name)
     private val initialTouchMode = try {
         DesktopTouchMode.valueOf(savedTouchModeName ?: DesktopTouchMode.TRACKPAD.name)
@@ -93,7 +99,9 @@ class DesktopSessionManager(
             backend = initialBackend,
             isAudioEnabled = savedAudioEnabled,
             desktopEnvironment = savedDesktopEnv,
-            layoutPreset = savedLayoutPreset
+            layoutPreset = savedLayoutPreset,
+            toolbarShortcuts = savedToolbarShortcuts,
+            isQuickKeysRibbonVisible = savedQuickKeysRibbonVisible
         )
     )
     val desktopState: StateFlow<DesktopUiState> = _desktopState.asStateFlow()
@@ -485,6 +493,103 @@ class DesktopSessionManager(
         }
     }
 
+    fun setQuickKeysRibbonVisible(visible: Boolean) {
+        prefs.edit().putBoolean(KEY_SHOW_QUICK_KEYS_RIBBON, visible).apply()
+        _desktopState.update { it.copy(isQuickKeysRibbonVisible = visible) }
+    }
+
+    fun toggleToolbarShortcut(shortcut: DesktopToolbarShortcut) {
+        val current = _desktopState.value.toolbarShortcuts.toMutableList()
+        if (shortcut in current) {
+            current.remove(shortcut)
+        } else {
+            current.add(shortcut)
+        }
+        prefs.edit().putString(KEY_TOOLBAR_SHORTCUTS, DesktopToolbarShortcut.serialize(current)).apply()
+        _desktopState.update { it.copy(toolbarShortcuts = current) }
+    }
+
+    fun moveToolbarShortcut(shortcut: DesktopToolbarShortcut, delta: Int) {
+        val current = _desktopState.value.toolbarShortcuts.toMutableList()
+        val index = current.indexOf(shortcut)
+        val target = index + delta
+        if (index < 0 || target !in current.indices) return
+        current[index] = current[target]
+        current[target] = shortcut
+        prefs.edit().putString(KEY_TOOLBAR_SHORTCUTS, DesktopToolbarShortcut.serialize(current)).apply()
+        _desktopState.update { it.copy(toolbarShortcuts = current) }
+    }
+
+    fun resetToolbarShortcuts() {
+        val defaults = DesktopToolbarShortcut.DEFAULT_SHORTCUTS
+        prefs.edit().putString(KEY_TOOLBAR_SHORTCUTS, DesktopToolbarShortcut.serialize(defaults)).apply()
+        _desktopState.update { it.copy(toolbarShortcuts = defaults) }
+    }
+
+    fun sendKeyCombo(modifierKeysyms: List<Int>, keySym: Int) {
+        managerScope.launch {
+            if (_desktopState.value.backend == DesktopBackend.NATIVE_X11) {
+                val view = activeX11SurfaceView ?: return@launch
+                val modCodes = modifierKeysyms.mapNotNull { keysymToAndroidKeyCode(it) }
+                val keyCode = keysymToAndroidKeyCode(keySym) ?: return@launch
+                modCodes.forEach { view.sendHardwareKey(0, it, true) }
+                view.sendHardwareKey(0, keyCode, true)
+                delay(40)
+                view.sendHardwareKey(0, keyCode, false)
+                modCodes.asReversed().forEach { view.sendHardwareKey(0, it, false) }
+            } else {
+                modifierKeysyms.forEach { vncClient.sendKeyEvent(it, down = true) }
+                vncClient.sendKeyEvent(keySym, down = true)
+                delay(40)
+                vncClient.sendKeyEvent(keySym, down = false)
+                modifierKeysyms.asReversed().forEach { vncClient.sendKeyEvent(it, down = false) }
+            }
+        }
+    }
+
+    fun sendRightClick() {
+        if (_desktopState.value.backend == DesktopBackend.NATIVE_X11) {
+            activeX11SurfaceView?.let { v ->
+                v.sendPointerButton(0f, 0f, 3, true, true)
+                v.sendPointerButton(0f, 0f, 3, false, true)
+            }
+        } else {
+            val cx = (vncClient.desktopWidth / 2).coerceAtLeast(0)
+            val cy = (vncClient.desktopHeight / 2).coerceAtLeast(0)
+            vncClient.sendPointerEvent(cx, cy, 4)
+            vncClient.sendPointerEvent(cx, cy, 0)
+        }
+    }
+
+    fun triggerToolbarShortcut(shortcut: DesktopToolbarShortcut) {
+        when (shortcut) {
+            DesktopToolbarShortcut.CTRL -> toggleCtrl()
+            DesktopToolbarShortcut.ALT -> toggleAlt()
+            DesktopToolbarShortcut.SHIFT -> toggleShift()
+            DesktopToolbarShortcut.ESC -> sendSpecialKey(VncKeyMapper.KEY_ESCAPE)
+            DesktopToolbarShortcut.TAB -> sendSpecialKey(VncKeyMapper.KEY_TAB)
+            DesktopToolbarShortcut.SUPER -> sendSpecialKey(VncKeyMapper.KEY_SUPER_LEFT)
+            DesktopToolbarShortcut.DEL -> sendSpecialKey(VncKeyMapper.KEY_DELETE)
+            DesktopToolbarShortcut.ENTER -> sendSpecialKey(VncKeyMapper.KEY_RETURN)
+            DesktopToolbarShortcut.F11 -> sendSpecialKey(VncKeyMapper.KEY_F11)
+            DesktopToolbarShortcut.F5 -> sendSpecialKey(VncKeyMapper.KEY_F5)
+            DesktopToolbarShortcut.CTRL_C -> sendKeyCombo(listOf(VncKeyMapper.KEY_CONTROL_LEFT), 'c'.code)
+            DesktopToolbarShortcut.CTRL_V -> sendKeyCombo(listOf(VncKeyMapper.KEY_CONTROL_LEFT), 'v'.code)
+            DesktopToolbarShortcut.CTRL_Z -> sendKeyCombo(listOf(VncKeyMapper.KEY_CONTROL_LEFT), 'z'.code)
+            DesktopToolbarShortcut.CTRL_S -> sendKeyCombo(listOf(VncKeyMapper.KEY_CONTROL_LEFT), 's'.code)
+            DesktopToolbarShortcut.ALT_TAB -> sendKeyCombo(listOf(VncKeyMapper.KEY_ALT_LEFT), VncKeyMapper.KEY_TAB)
+            DesktopToolbarShortcut.ALT_F4 -> sendKeyCombo(listOf(VncKeyMapper.KEY_ALT_LEFT), VncKeyMapper.KEY_F4)
+            DesktopToolbarShortcut.CTRL_ALT_T -> sendKeyCombo(
+                listOf(VncKeyMapper.KEY_CONTROL_LEFT, VncKeyMapper.KEY_ALT_LEFT),
+                't'.code
+            )
+            DesktopToolbarShortcut.RIGHT_CLICK -> sendRightClick()
+            DesktopToolbarShortcut.ARROWS,
+            DesktopToolbarShortcut.HOME_END,
+            DesktopToolbarShortcut.PAGE_UP_DOWN -> Unit
+        }
+    }
+
     fun sendSpecialKey(keysym: Int) {
         managerScope.launch {
             if (_desktopState.value.backend == DesktopBackend.NATIVE_X11) {
@@ -562,6 +667,7 @@ class DesktopSessionManager(
             VncKeyMapper.KEY_CONTROL_LEFT -> KeyEvent.KEYCODE_CTRL_LEFT
             VncKeyMapper.KEY_ALT_LEFT -> KeyEvent.KEYCODE_ALT_LEFT
             VncKeyMapper.KEY_SHIFT_LEFT -> KeyEvent.KEYCODE_SHIFT_LEFT
+            VncKeyMapper.KEY_SUPER_LEFT -> KeyEvent.KEYCODE_META_LEFT
             in 'a'.code..'z'.code -> KeyEvent.KEYCODE_A + (keysym - 'a'.code)
             in 'A'.code..'Z'.code -> KeyEvent.KEYCODE_A + (keysym - 'A'.code)
             in '0'.code..'9'.code -> KeyEvent.KEYCODE_0 + (keysym - '0'.code)

@@ -1070,7 +1070,7 @@ class PRootEngine(val context: Context) {
             val hasVnc = vncXstartup.exists() || usrBinVnc.exists() || usrLocalBinVnc.exists()
             if (hasVnc) {
                 val content = try { vncXstartup.readText() } catch (_: Exception) { "" }
-                if (!content.contains("loa-xstartup-v3") || !content.contains("GLYCIN_DISABLE_SANDBOX") || !content.contains("GLYCIN_SANDBOX=disable") || !content.contains("GIO_USE_VFS=local") || !content.contains("GTK_A11Y=none") || !content.contains("/startup/gpg-agent/enabled") || content.contains("--exit-with-session") || content.contains("exec xfdesktop") || !content.contains("export PATH=") || !content.contains("command -v startxfce4") || !content.contains("xfconfd")) {
+                if (!content.contains("loa-xstartup-v4") || !content.contains("GLYCIN_DISABLE_SANDBOX") || !content.contains("GLYCIN_SANDBOX=disable") || !content.contains("GIO_USE_VFS=local") || !content.contains("GTK_A11Y=none") || !content.contains("/startup/gpg-agent/enabled") || content.contains("--exit-with-session") || content.contains("exec xfdesktop") || !content.contains("export PATH=") || !content.contains("command -v startxfce4") || !content.contains("xfconfd")) {
                     val standardXstartup = DesktopConfigHelper.buildStandardXstartupScript()
 
                     try {

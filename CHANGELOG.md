@@ -8,11 +8,13 @@ All notable changes to the LinuxOnAndroid project will be documented in this fil
 - Added an embedded Native X11 display engine as the default option for graphical desktop sessions, with live screen resizing, a visible pointer in trackpad mode, and a staged desktop startup screen.
 - Added bidirectional clipboard sync between Android and the Linux desktop when using Native X11.
 - Added audio forwarding for desktop sessions so Linux apps can play sound through your Android device speaker, with a quick mute toggle in the desktop toolbar and a setting to turn it on or off.
-- Added LXQt, Openbox, and i3 as installable desktop environments and window managers alongside XFCE 4, with one-tap Phone, Tablet, and Desktop scaling and layout presets.
+- Added LXQt, Openbox, and i3 as installable desktop environments and window managers alongside XFCE 4, with one-tap Phone, Tablet, Desktop, and Monitor HiDPI scaling and layout presets.
 - Added Trisquel 11 LTS (Aramo) as a GNU FSDG-compliant free software distribution across ARM64, x86_64, and ARMv7.
+- Added customizable desktop quick-key toolbar shortcuts, a collapsible quick-keys bar, and 1440p and 4K external monitor resolution presets.
 
 ### What's Changed
 - Improved container and desktop responsiveness across terminal and graphical sessions by speeding up Linux execution on supported devices and disabling unnecessary desktop animations.
+- Improved physical mouse and trackpad scroll and right-click handling in Native X11 sessions, including two-finger tap right-click without accidental menu popups during scrolling.
 - Kept the legacy VNC display engine available as a selectable fallback under Desktop session settings.
 
 ### What's Fixed

@@ -123,6 +123,7 @@ fun DesktopScreen(
     val x11Server by desktopSessionManager.x11Server.collectAsState()
 
     var showKeyboard by remember { mutableStateOf(false) }
+    var showShortcutCustomizer by remember { mutableStateOf(false) }
 
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
@@ -233,6 +234,13 @@ fun DesktopScreen(
                     onChangeUiScale = { scale ->
                         desktopSessionManager.setUiScalePercent(scale)
                     },
+                    onChangeLayoutPreset = { preset ->
+                        desktopSessionManager.setLayoutPreset(preset)
+                    },
+                    onToggleQuickKeysRibbon = {
+                        desktopSessionManager.setQuickKeysRibbonVisible(!state.isQuickKeysRibbonVisible)
+                    },
+                    onCustomizeShortcutsClick = { showShortcutCustomizer = true },
                     onSwitchUser = { user -> desktopSessionManager.restartDesktopSessionWithUser(user) },
                     onRestartSession = { desktopSessionManager.restartDesktopSession() },
                     onStopSession = { desktopSessionManager.stopDesktopSession() }
@@ -303,12 +311,26 @@ fun DesktopScreen(
                     }
                 }
 
-                DesktopQuickKeysRibbon(
-                    state = state,
-                    onToggleCtrl = { desktopSessionManager.toggleCtrl() },
-                    onToggleAlt = { desktopSessionManager.toggleAlt() },
-                    onToggleShift = { desktopSessionManager.toggleShift() },
-                    onSendKey = { keysym -> desktopSessionManager.sendSpecialKey(keysym) }
+                if (state.isQuickKeysRibbonVisible) {
+                    DesktopQuickKeysRibbon(
+                        state = state,
+                        onToggleCtrl = { desktopSessionManager.toggleCtrl() },
+                        onToggleAlt = { desktopSessionManager.toggleAlt() },
+                        onToggleShift = { desktopSessionManager.toggleShift() },
+                        onSendKey = { keysym -> desktopSessionManager.sendSpecialKey(keysym) },
+                        onTriggerShortcut = { shortcut -> desktopSessionManager.triggerToolbarShortcut(shortcut) },
+                        onCustomizeClick = { showShortcutCustomizer = true }
+                    )
+                }
+            }
+
+            if (showShortcutCustomizer) {
+                DesktopShortcutCustomizerSheet(
+                    enabledShortcuts = state.toolbarShortcuts,
+                    onToggleShortcut = { desktopSessionManager.toggleToolbarShortcut(it) },
+                    onMoveShortcut = { shortcut, delta -> desktopSessionManager.moveToolbarShortcut(shortcut, delta) },
+                    onResetDefaults = { desktopSessionManager.resetToolbarShortcuts() },
+                    onDismiss = { showShortcutCustomizer = false }
                 )
             }
 
@@ -1073,10 +1095,11 @@ private fun DesktopLauncherSection(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Row(
+                            FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                itemVerticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
                                     text = "Layout & Scaling Preset",
@@ -1084,23 +1107,25 @@ private fun DesktopLauncherSection(
                                 )
                                 LoaMonospaceChip(text = "${state.layoutPreset.label} (${state.layoutPreset.xftDpi} DPI)")
                             }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                DesktopLayoutPreset.entries.forEach { preset ->
-                                    FilterChip(
-                                        selected = state.layoutPreset == preset,
-                                        onClick = { onLayoutPresetChange(preset) },
-                                        label = {
-                                            Text(
-                                                text = preset.label,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        },
-                                        modifier = Modifier.weight(1f)
-                                    )
+                            DesktopLayoutPreset.entries.chunked(2).forEach { rowPresets ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    rowPresets.forEach { preset ->
+                                        FilterChip(
+                                            selected = state.layoutPreset == preset,
+                                            onClick = { onLayoutPresetChange(preset) },
+                                            label = {
+                                                Text(
+                                                    text = preset.label,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
                                 }
                             }
                             Text(

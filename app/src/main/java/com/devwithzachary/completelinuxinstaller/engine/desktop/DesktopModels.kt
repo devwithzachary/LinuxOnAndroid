@@ -66,7 +66,61 @@ enum class DesktopLayoutPreset(
         panelSizePx = 26,
         fontSizePt = 10,
         description = "Compact desktop layout for PC Mode and external monitors"
+    ),
+    EXTERNAL_HIDPI(
+        label = "Monitor HiDPI",
+        envValue = "hidpi",
+        recommendedScalePercent = 150,
+        xftDpi = 144,
+        panelSizePx = 32,
+        fontSizePt = 11,
+        description = "Crisp 144 DPI scaling for 1440p and 4K external monitors"
     )
+}
+
+enum class DesktopToolbarShortcut(
+    val id: String,
+    val label: String,
+    val description: String,
+    val isDefault: Boolean = false
+) {
+    ESC("esc", "ESC", "Escape key", isDefault = true),
+    TAB("tab", "TAB", "Tab key", isDefault = true),
+    CTRL("ctrl", "CTRL", "Sticky Control modifier", isDefault = true),
+    ALT("alt", "ALT", "Sticky Alt modifier", isDefault = true),
+    SHIFT("shift", "SHIFT", "Sticky Shift modifier", isDefault = true),
+    SUPER("super", "SUPER", "Super / Meta key", isDefault = true),
+    CTRL_C("ctrl_c", "Ctrl+C", "Copy selection", isDefault = true),
+    CTRL_V("ctrl_v", "Ctrl+V", "Paste from clipboard", isDefault = true),
+    ALT_TAB("alt_tab", "Alt+Tab", "Switch open windows", isDefault = true),
+    DEL("del", "DEL", "Forward Delete key", isDefault = true),
+    ARROWS("arrows", "Arrows", "Left, Up, Down, Right arrow keys", isDefault = true),
+    ENTER("enter", "ENTER", "Return / Enter key", isDefault = true),
+    RIGHT_CLICK("right_click", "R-Click", "Right-click at current cursor"),
+    ALT_F4("alt_f4", "Alt+F4", "Close active window"),
+    CTRL_ALT_T("ctrl_alt_t", "Term", "Open terminal (Ctrl+Alt+T)"),
+    CTRL_Z("ctrl_z", "Undo", "Undo (Ctrl+Z)"),
+    CTRL_S("ctrl_s", "Save", "Save (Ctrl+S)"),
+    F11("f11", "F11", "Toggle fullscreen"),
+    F5("f5", "F5", "Refresh"),
+    HOME_END("home_end", "Home/End", "Home and End navigation keys"),
+    PAGE_UP_DOWN("pgup_pgdn", "PgUp/PgDn", "Page Up and Page Down keys");
+
+    companion object {
+        val DEFAULT_SHORTCUTS: List<DesktopToolbarShortcut> = entries.filter { it.isDefault }
+
+        fun serialize(shortcuts: List<DesktopToolbarShortcut>): String =
+            shortcuts.distinct().joinToString(",") { it.id }
+
+        fun deserialize(raw: String?): List<DesktopToolbarShortcut> {
+            if (raw == null) return DEFAULT_SHORTCUTS
+            if (raw.isBlank()) return emptyList()
+            val byId = entries.associateBy { it.id }
+            return raw.split(",")
+                .mapNotNull { byId[it.trim()] }
+                .distinct()
+        }
+    }
 }
 
 
@@ -81,10 +135,12 @@ data class DesktopResolution(
         val AUTO = DesktopResolution(0, 0, "Automatic (Match Screen Space)", isAutomatic = true, scalePercent = 100)
         val HD_720P = DesktopResolution(1280, 720, "1280x720 (HD)")
         val FHD_1080P = DesktopResolution(1920, 1080, "1920x1080 (Full HD)")
+        val QHD_1440P = DesktopResolution(2560, 1440, "2560x1440 (QHD 1440p)")
+        val UHD_4K = DesktopResolution(3840, 2160, "3840x2160 (4K UHD)")
         val XGA_4_3 = DesktopResolution(1024, 768, "1024x768 (XGA 4:3)")
         val WXGA_16_10 = DesktopResolution(1280, 800, "1280x800 (16:10)")
 
-        val DEFAULT_PRESETS = listOf(AUTO, HD_720P, FHD_1080P, XGA_4_3, WXGA_16_10)
+        val DEFAULT_PRESETS = listOf(AUTO, HD_720P, FHD_1080P, QHD_1440P, UHD_4K, XGA_4_3, WXGA_16_10)
 
         val SCALE_PRESETS = listOf(100, 125, 150, 175, 200)
 
@@ -132,5 +188,7 @@ data class DesktopUiState(
     val isAudioMuted: Boolean = false,
     val desktopEnvironment: DesktopEnvironment = DesktopEnvironment.XFCE,
     val installedEnvironments: Set<DesktopEnvironment> = emptySet(),
-    val layoutPreset: DesktopLayoutPreset = DesktopLayoutPreset.DESKTOP_CLASSIC
+    val layoutPreset: DesktopLayoutPreset = DesktopLayoutPreset.DESKTOP_CLASSIC,
+    val toolbarShortcuts: List<DesktopToolbarShortcut> = DesktopToolbarShortcut.DEFAULT_SHORTCUTS,
+    val isQuickKeysRibbonVisible: Boolean = true
 )

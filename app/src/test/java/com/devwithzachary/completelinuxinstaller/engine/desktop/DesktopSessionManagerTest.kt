@@ -83,9 +83,11 @@ class DesktopSessionManagerTest {
     @Test
     fun testStandardXstartupAndVncWrapper_trimDaemonsAndAvoidPkillF() {
         val xstartup = DesktopConfigHelper.buildStandardXstartupScript()
-        assertTrue(xstartup.contains("# loa-xstartup-v3"))
+        assertTrue(xstartup.contains("# loa-xstartup-v4"))
         assertTrue(xstartup.contains("LOA_DESKTOP_ENV"))
         assertTrue(xstartup.contains("LOA_LAYOUT_PRESET"))
+        assertTrue(xstartup.contains("hidpi)"))
+        assertTrue(xstartup.contains("_LOA_DPI=144"))
         assertTrue(xstartup.contains("Xft.dpi"))
         assertTrue(xstartup.contains("lxqt)"))
         assertTrue(xstartup.contains("openbox)"))
@@ -197,5 +199,24 @@ class DesktopSessionManagerTest {
         } finally {
             tempRoot.deleteRecursively()
         }
+    }
+
+    @Test
+    fun testExternalMonitorPresetsAndToolbarShortcutSerialization() {
+        assertEquals(144, DesktopLayoutPreset.EXTERNAL_HIDPI.xftDpi)
+        assertEquals("hidpi", DesktopLayoutPreset.EXTERNAL_HIDPI.envValue)
+        assertTrue(DesktopResolution.DEFAULT_PRESETS.contains(DesktopResolution.QHD_1440P))
+        assertTrue(DesktopResolution.DEFAULT_PRESETS.contains(DesktopResolution.UHD_4K))
+
+        val custom = listOf(
+            DesktopToolbarShortcut.CTRL_ALT_T,
+            DesktopToolbarShortcut.RIGHT_CLICK,
+            DesktopToolbarShortcut.F11
+        )
+        val serialized = DesktopToolbarShortcut.serialize(custom)
+        assertEquals("ctrl_alt_t,right_click,f11", serialized)
+        assertEquals(custom, DesktopToolbarShortcut.deserialize(serialized))
+        assertEquals(DesktopToolbarShortcut.DEFAULT_SHORTCUTS, DesktopToolbarShortcut.deserialize(null))
+        assertTrue(DesktopToolbarShortcut.deserialize("").isEmpty())
     }
 }

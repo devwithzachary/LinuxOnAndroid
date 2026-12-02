@@ -5,6 +5,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,16 +23,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FitScreen
 import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.KeyboardHide
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Mouse
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ZoomOutMap
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -55,7 +62,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.devwithzachary.completelinuxinstaller.engine.desktop.DesktopLayoutPreset
 import com.devwithzachary.completelinuxinstaller.engine.desktop.DesktopResolution
+import com.devwithzachary.completelinuxinstaller.engine.desktop.DesktopToolbarShortcut
 import com.devwithzachary.completelinuxinstaller.engine.desktop.DesktopTouchMode
 import com.devwithzachary.completelinuxinstaller.engine.desktop.DesktopUiState
 import com.devwithzachary.completelinuxinstaller.engine.desktop.VncKeyMapper
@@ -75,6 +84,9 @@ fun DesktopTopBar(
     onToggleAudioMute: () -> Unit = {},
     onChangeResolution: (DesktopResolution) -> Unit,
     onChangeUiScale: (Int) -> Unit = {},
+    onChangeLayoutPreset: (DesktopLayoutPreset) -> Unit = {},
+    onToggleQuickKeysRibbon: () -> Unit = {},
+    onCustomizeShortcutsClick: () -> Unit = {},
     onSwitchUser: (String) -> Unit = {},
     onRestartSession: () -> Unit,
     onStopSession: () -> Unit,
@@ -216,6 +228,31 @@ fun DesktopTopBar(
                                 showResolutionDialog = true
                             }
                         )
+                        DropdownMenuItem(
+                            text = { Text("Customize Toolbar Shortcuts") },
+                            leadingIcon = { Icon(Icons.Rounded.Tune, contentDescription = null) },
+                            onClick = {
+                                showMenu = false
+                                onCustomizeShortcutsClick()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    if (state.isQuickKeysRibbonVisible) "Hide Quick Keys Bar" else "Show Quick Keys Bar"
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (state.isQuickKeysRibbonVisible) Icons.Rounded.KeyboardHide else Icons.Rounded.Keyboard,
+                                    contentDescription = null
+                                )
+                            },
+                            onClick = {
+                                showMenu = false
+                                onToggleQuickKeysRibbon()
+                            }
+                        )
                         if (state.availableUsers.size > 1) {
                             DropdownMenuItem(
                                 text = { Text("Switch User (${state.selectedUser})") },
@@ -319,6 +356,30 @@ fun DesktopTopBar(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LoaSectionHeader(title = "DPI & Layout Preset")
+                DesktopLayoutPreset.entries.chunked(2).forEach { rowPresets ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowPresets.forEach { preset ->
+                            FilterChip(
+                                selected = state.layoutPreset == preset,
+                                onClick = { onChangeLayoutPreset(preset) },
+                                label = {
+                                    Text(
+                                        text = "${preset.label} (${preset.xftDpi} DPI)",
+                                        maxLines = 1
+                                    )
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
                 }
@@ -457,6 +518,8 @@ fun DesktopQuickKeysRibbon(
     onToggleAlt: () -> Unit,
     onToggleShift: () -> Unit,
     onSendKey: (Int) -> Unit,
+    onTriggerShortcut: (DesktopToolbarShortcut) -> Unit = {},
+    onCustomizeClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -474,36 +537,165 @@ fun DesktopQuickKeysRibbon(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            KeyPillButton(label = "ESC", onClick = { onSendKey(VncKeyMapper.KEY_ESCAPE) })
-            KeyPillButton(label = "TAB", onClick = { onSendKey(VncKeyMapper.KEY_TAB) })
+            state.toolbarShortcuts.forEach { shortcut ->
+                when (shortcut) {
+                    DesktopToolbarShortcut.CTRL -> KeyPillButton(
+                        label = shortcut.label,
+                        isActive = state.isCtrlActive,
+                        onClick = onToggleCtrl
+                    )
+                    DesktopToolbarShortcut.ALT -> KeyPillButton(
+                        label = shortcut.label,
+                        isActive = state.isAltActive,
+                        onClick = onToggleAlt
+                    )
+                    DesktopToolbarShortcut.SHIFT -> KeyPillButton(
+                        label = shortcut.label,
+                        isActive = state.isShiftActive,
+                        onClick = onToggleShift
+                    )
+                    DesktopToolbarShortcut.ARROWS -> {
+                        KeyPillButton(label = "◀", onClick = { onSendKey(VncKeyMapper.KEY_LEFT) })
+                        KeyPillButton(label = "▲", onClick = { onSendKey(VncKeyMapper.KEY_UP) })
+                        KeyPillButton(label = "▼", onClick = { onSendKey(VncKeyMapper.KEY_DOWN) })
+                        KeyPillButton(label = "▶", onClick = { onSendKey(VncKeyMapper.KEY_RIGHT) })
+                    }
+                    DesktopToolbarShortcut.HOME_END -> {
+                        KeyPillButton(label = "HOME", onClick = { onSendKey(VncKeyMapper.KEY_HOME) })
+                        KeyPillButton(label = "END", onClick = { onSendKey(VncKeyMapper.KEY_END) })
+                    }
+                    DesktopToolbarShortcut.PAGE_UP_DOWN -> {
+                        KeyPillButton(label = "PGUP", onClick = { onSendKey(VncKeyMapper.KEY_PAGE_UP) })
+                        KeyPillButton(label = "PGDN", onClick = { onSendKey(VncKeyMapper.KEY_PAGE_DOWN) })
+                    }
+                    else -> KeyPillButton(
+                        label = shortcut.label,
+                        onClick = { onTriggerShortcut(shortcut) }
+                    )
+                }
+            }
 
-            KeyPillButton(
-                label = "CTRL",
-                isActive = state.isCtrlActive,
-                onClick = onToggleCtrl
-            )
+            KeyPillButton(label = "Edit", onClick = onCustomizeClick)
+        }
+    }
+}
 
-            KeyPillButton(
-                label = "ALT",
-                isActive = state.isAltActive,
-                onClick = onToggleAlt
-            )
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun DesktopShortcutCustomizerSheet(
+    enabledShortcuts: List<DesktopToolbarShortcut>,
+    onToggleShortcut: (DesktopToolbarShortcut) -> Unit,
+    onMoveShortcut: (DesktopToolbarShortcut, Int) -> Unit,
+    onResetDefaults: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    LoaBottomSheet(
+        onDismissRequest = onDismiss,
+        title = "Customize Toolbar Shortcuts",
+        subtitle = "Reorder active quick keys or tap available shortcuts to add"
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LoaSectionHeader(title = "Active Shortcuts (${enabledShortcuts.size})")
+            if (enabledShortcuts.isEmpty()) {
+                Text(
+                    text = "No active shortcuts. Tap any available shortcut below to add it.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                LoaSegmentedGroup {
+                    enabledShortcuts.forEachIndexed { index, shortcut ->
+                        item { shape ->
+                            Surface(
+                                shape = shape,
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                tonalElevation = 0.dp,
+                                shadowElevation = 0.dp,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = shortcut.label,
+                                            style = MaterialTheme.typography.bodyMedium
+                                        )
+                                        Text(
+                                            text = shortcut.description,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { onMoveShortcut(shortcut, -1) },
+                                        enabled = index > 0
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ArrowUpward,
+                                            contentDescription = "Move Up",
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { onMoveShortcut(shortcut, 1) },
+                                        enabled = index < enabledShortcuts.lastIndex
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ArrowDownward,
+                                            contentDescription = "Move Down",
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    IconButton(onClick = { onToggleShortcut(shortcut) }) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = "Remove ${shortcut.label}",
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
-            KeyPillButton(
-                label = "SHIFT",
-                isActive = state.isShiftActive,
-                onClick = onToggleShift
-            )
+        val available = DesktopToolbarShortcut.entries.filter { it !in enabledShortcuts }
+        if (available.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LoaSectionHeader(title = "Available Shortcuts")
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    available.forEach { shortcut ->
+                        FilterChip(
+                            selected = false,
+                            onClick = { onToggleShortcut(shortcut) },
+                            label = { Text(shortcut.label) }
+                        )
+                    }
+                }
+            }
+        }
 
-            KeyPillButton(label = "SUPER", onClick = { onSendKey(VncKeyMapper.KEY_SUPER_LEFT) })
-            KeyPillButton(label = "DEL", onClick = { onSendKey(VncKeyMapper.KEY_DELETE) })
-
-            KeyPillButton(label = "◀", onClick = { onSendKey(VncKeyMapper.KEY_LEFT) })
-            KeyPillButton(label = "▲", onClick = { onSendKey(VncKeyMapper.KEY_UP) })
-            KeyPillButton(label = "▼", onClick = { onSendKey(VncKeyMapper.KEY_DOWN) })
-            KeyPillButton(label = "▶", onClick = { onSendKey(VncKeyMapper.KEY_RIGHT) })
-
-            KeyPillButton(label = "ENTER", onClick = { onSendKey(VncKeyMapper.KEY_RETURN) })
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = onResetDefaults) {
+                Text("Reset Defaults")
+            }
+            Button(onClick = onDismiss) {
+                Text("Done")
+            }
         }
     }
 }

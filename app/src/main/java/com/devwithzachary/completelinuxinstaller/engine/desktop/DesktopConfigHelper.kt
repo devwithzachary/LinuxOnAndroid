@@ -9,7 +9,7 @@ object DesktopConfigHelper {
     fun buildStandardXstartupScript(): String {
         return """
             #!/bin/sh
-            # loa-xstartup-v3
+            # loa-xstartup-v4
             export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/lib/xfce4/xfconf:/usr/lib64/xfce4/xfconf:/usr/libexec/xfce4/xfconf:${'$'}PATH"
             unset SESSION_MANAGER
             unset DBUS_SESSION_BUS_ADDRESS
@@ -37,6 +37,16 @@ object DesktopConfigHelper {
                     _LOA_PANEL_SIZE=32
                     _LOA_PANEL_ICON=20
                     _LOA_DOCK_SIZE=50
+                    _LOA_DESK_ICON=48
+                    _LOA_FONT_PT=11
+                    _LOA_GTK_FONT="Sans 11"
+                    _LOA_TITLE_FONT="Sans Bold 10"
+                    ;;
+                hidpi)
+                    _LOA_DPI=144
+                    _LOA_PANEL_SIZE=32
+                    _LOA_PANEL_ICON=20
+                    _LOA_DOCK_SIZE=48
                     _LOA_DESK_ICON=48
                     _LOA_FONT_PT=11
                     _LOA_GTK_FONT="Sans 11"
