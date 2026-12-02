@@ -220,7 +220,7 @@ for ABI in "${ABIS[@]}"; do
         -include fcntl.h -D_PATH_TMP='"/tmp/"' \
         "$EXTERNAL_DIR/libandroid-shmem/shmem.c" \
         -o "$ABI_WORK_DIR/libandroid-shmem.so" \
-        -llog -landroid
+        -Wl,--as-needed -llog
 
     # 2. Build libtalloc.so
     echo " -> Building libtalloc.so..."

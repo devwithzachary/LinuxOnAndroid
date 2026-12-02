@@ -34,10 +34,15 @@ import com.devwithzachary.completelinuxinstaller.ui.screens.wizard.WizardScreen
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.devwithzachary.completelinuxinstaller.ui.util.DesktopKeyHandler
 import com.devwithzachary.completelinuxinstaller.ui.util.rememberWindowSizeClass
+
+internal fun isDockedImeActive(imeBottomPx: Int, systemBottomPx: Int): Boolean {
+    return imeBottomPx > systemBottomPx
+}
 
 enum class AppScreen(val titleRes: Int) {
     SPLASH(R.string.app_name),
@@ -158,18 +163,26 @@ fun MainAppContent(viewModel: MainViewModel) {
                     )
                 }
         ) {
-            val isImeVisible = WindowInsets.isImeVisible
+            val density = LocalDensity.current
+            val bottomSystemInsets = WindowInsets.systemBars
+                .union(WindowInsets.tappableElement)
+                .only(WindowInsetsSides.Bottom)
+            val imeBottomPx = WindowInsets.ime.getBottom(density)
+            val systemBottomPx = bottomSystemInsets.getBottom(density)
+            val isDockedImeVisible = isDockedImeActive(imeBottomPx, systemBottomPx)
             Scaffold(
                 containerColor = if (isDesktop && isDesktopRunning) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.background,
                 contentWindowInsets = if (isTerminal || (isDesktop && isDesktopRunning)) {
-                    if (isImeVisible) WindowInsets(0, 0, 0, 0)
-                    else WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
+                    if (isDockedImeVisible) WindowInsets(0, 0, 0, 0)
+                    else bottomSystemInsets
                 } else {
-                    ScaffoldDefaults.contentWindowInsets
+                    ScaffoldDefaults.contentWindowInsets.union(
+                        WindowInsets.tappableElement.only(WindowInsetsSides.Bottom)
+                    )
                 },
                 bottomBar = {
                     if (windowSizeClass.isCompact && (isInstalled || splashDismissed) && !isFullscreenScreen &&
-                        !((currentScreen == AppScreen.TERMINAL || (currentScreen == AppScreen.DESKTOP && isDesktopRunning)) && isImeVisible)) {
+                        !((currentScreen == AppScreen.TERMINAL || (currentScreen == AppScreen.DESKTOP && isDesktopRunning)) && isDockedImeVisible)) {
                         NavigationBar {
                             NavigationBarItem(
                                 selected = currentScreen == AppScreen.DASHBOARD,

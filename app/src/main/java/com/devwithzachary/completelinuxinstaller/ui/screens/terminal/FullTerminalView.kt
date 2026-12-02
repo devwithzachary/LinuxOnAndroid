@@ -1,7 +1,10 @@
 package com.devwithzachary.completelinuxinstaller.ui.screens.terminal
 
+import android.content.Context
 import android.content.Intent
 import android.graphics.Paint
+import android.os.SystemClock
+import android.view.inputmethod.InputMethodManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import androidx.compose.animation.*
@@ -43,6 +46,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
@@ -134,7 +138,13 @@ fun FullTerminalView(
     var textFieldValue by remember {
         mutableStateOf(TextFieldValue("", TextRange.Zero))
     }
-    var lastText by remember { mutableStateOf("") }
+    val inputProcessor = remember { TerminalInputProcessor() }
+    val hostView = LocalView.current
+    val resetImeInput: () -> Unit = {
+        textFieldValue = TextFieldValue("", TextRange.Zero)
+        (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
+            ?.restartInput(hostView)
+    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -150,8 +160,8 @@ fun FullTerminalView(
         LaunchedEffect(activeSessionId) {
             selectionStart = null
             selectionEnd = null
+            inputProcessor.reset()
             textFieldValue = TextFieldValue("", TextRange.Zero)
-            lastText = ""
         }
 
         LaunchedEffect(activeSessionId, cols, rows) {
@@ -294,63 +304,23 @@ fun FullTerminalView(
             BasicTextField(
                 value = textFieldValue,
                 onValueChange = { newValue ->
-                    val oldText = lastText
-                    val newText = newValue.text
-
-                    if (isCtrlActive || isAltActive) {
-                        val addedText = if (newText.length > oldText.length) {
-                            newText.substring(oldText.length)
-                        } else if (newText.isNotEmpty()) {
-                            newText
-                        } else {
-                            ""
-                        }
-                        if (addedText.isNotEmpty()) {
-                            for (ch in addedText) {
-                                terminalBridge.sendModifiedChar(ch, isCtrlActive, isAltActive)
-                            }
-                            onConsumeModifiers()
-                        }
-                        textFieldValue = TextFieldValue("", TextRange.Zero)
-                        lastText = ""
-                        return@BasicTextField
+                    val result = inputProcessor.onValueChange(
+                        newText = newValue.text,
+                        nowMs = SystemClock.uptimeMillis(),
+                        isCtrlActive = isCtrlActive,
+                        isAltActive = isAltActive,
+                        modifyChar = TerminalBridge::getModifiedSequence
+                    )
+                    if (result.ptyOutput.isNotEmpty()) {
+                        terminalBridge.sendInput(result.ptyOutput)
                     }
-
-                    if (newText.contains("\n") || newText.contains("\r")) {
-                        terminalBridge.sendInput("\r")
-                        textFieldValue = TextFieldValue("", TextRange.Zero)
-                        lastText = ""
-                    } else if (newText != oldText) {
-                        if (newText.length < oldText.length) {
-                            val deleteCount = oldText.length - newText.length
-                            repeat(deleteCount) {
-                                terminalBridge.sendInput("\u007F")
-                            }
-                            textFieldValue = newValue
-                            lastText = newText
-                        } else if (newText.startsWith(oldText)) {
-                            val addedText = newText.substring(oldText.length)
-                            if (addedText.isNotEmpty()) {
-                                terminalBridge.sendInput(addedText)
-                            }
-                            textFieldValue = newValue
-                            lastText = newText
-                        } else {
-                            var prefixLen = 0
-                            while (prefixLen < oldText.length && prefixLen < newText.length && oldText[prefixLen] == newText[prefixLen]) {
-                                prefixLen++
-                            }
-                            val deleteCount = oldText.length - prefixLen
-                            repeat(deleteCount) {
-                                terminalBridge.sendInput("\u007F")
-                            }
-                            val addedText = newText.substring(prefixLen)
-                            if (addedText.isNotEmpty()) {
-                                terminalBridge.sendInput(addedText)
-                            }
-                            textFieldValue = newValue
-                            lastText = newText
-                        }
+                    if (result.consumedModifiers) {
+                        onConsumeModifiers()
+                    }
+                    if (result.shouldResetTextField) {
+                        resetImeInput()
+                    } else {
+                        textFieldValue = newValue
                     }
                 },
                 modifier = Modifier
@@ -365,6 +335,8 @@ fun FullTerminalView(
                             if (codePoint > 0 && !Character.isISOControl(codePoint)) {
                                 terminalBridge.sendModifiedChar(codePoint.toChar(), isCtrlActive, isAltActive)
                                 onConsumeModifiers()
+                                inputProcessor.reset()
+                                textFieldValue = TextFieldValue("", TextRange.Zero)
                                 return@onPreviewKeyEvent true
                             }
                         }
@@ -400,19 +372,21 @@ fun FullTerminalView(
                             }
 
                             event.key == Key.Enter -> {
-                                terminalBridge.sendInput("\r")
-                                textFieldValue = TextFieldValue("", TextRange.Zero)
-                                lastText = ""
+                                val result = inputProcessor.onEnter(SystemClock.uptimeMillis())
+                                if (result.ptyOutput.isNotEmpty()) {
+                                    terminalBridge.sendInput(result.ptyOutput)
+                                }
+                                resetImeInput()
                                 true
                             }
 
                             event.key == Key.Backspace -> {
-                                terminalBridge.sendInput("\u007F")
-                                if (lastText.isNotEmpty()) {
-                                    val updatedText = lastText.dropLast(1)
-                                    lastText = updatedText
-                                    textFieldValue = TextFieldValue(updatedText, TextRange(updatedText.length))
+                                val result = inputProcessor.onBackspace()
+                                if (result.ptyOutput.isNotEmpty()) {
+                                    terminalBridge.sendInput(result.ptyOutput)
                                 }
+                                val updated = result.updatedBufferText
+                                textFieldValue = TextFieldValue(updated, TextRange(updated.length))
                                 true
                             }
 
@@ -460,19 +434,25 @@ fun FullTerminalView(
                 ),
                 keyboardActions = KeyboardActions(
                     onSend = {
-                        terminalBridge.sendInput("\r")
-                        textFieldValue = TextFieldValue("", TextRange.Zero)
-                        lastText = ""
+                        val result = inputProcessor.onEnter(SystemClock.uptimeMillis())
+                        if (result.ptyOutput.isNotEmpty()) {
+                            terminalBridge.sendInput(result.ptyOutput)
+                        }
+                        resetImeInput()
                     },
                     onDone = {
-                        terminalBridge.sendInput("\r")
-                        textFieldValue = TextFieldValue("", TextRange.Zero)
-                        lastText = ""
+                        val result = inputProcessor.onEnter(SystemClock.uptimeMillis())
+                        if (result.ptyOutput.isNotEmpty()) {
+                            terminalBridge.sendInput(result.ptyOutput)
+                        }
+                        resetImeInput()
                     },
                     onGo = {
-                        terminalBridge.sendInput("\r")
-                        textFieldValue = TextFieldValue("", TextRange.Zero)
-                        lastText = ""
+                        val result = inputProcessor.onEnter(SystemClock.uptimeMillis())
+                        if (result.ptyOutput.isNotEmpty()) {
+                            terminalBridge.sendInput(result.ptyOutput)
+                        }
+                        resetImeInput()
                     }
                 )
             )
