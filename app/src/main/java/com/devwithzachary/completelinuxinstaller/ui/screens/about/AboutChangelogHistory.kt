@@ -21,9 +21,19 @@ data class ReleaseChangelog(
 
 val APP_CHANGELOG_HISTORY: List<ReleaseChangelog> = listOf(
     ReleaseChangelog(
-        version = "v1.10.0",
+        version = "v1.10.1",
         date = "December 2026",
         initialExpanded = true,
+        highlights = listOf(
+            "Added an in-app donation screen for Google Play users with repeatable Bronze, Silver, Gold, and Diamond supporter tiers.",
+            "Added unlockable Bronze, Silver, Gold, and Diamond app color themes and matching custom app icons for Play Store supporters.",
+            "Added a vector adaptive app icon and Android Material You monochrome themed icon support across all builds."
+        )
+    ),
+    ReleaseChangelog(
+        version = "v1.10.0",
+        date = "December 2026",
+        initialExpanded = false,
         highlights = listOf(
             "Added an embedded Native X11 display engine as the default option for graphical desktop sessions, with live screen resizing, a visible pointer in trackpad mode, and a staged desktop startup screen.",
             "Added bidirectional clipboard sync between Android and the Linux desktop when using Native X11.",

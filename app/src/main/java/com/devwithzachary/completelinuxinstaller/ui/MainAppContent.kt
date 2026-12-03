@@ -24,6 +24,7 @@ import com.devwithzachary.completelinuxinstaller.ui.screens.about.AboutScreen
 import com.devwithzachary.completelinuxinstaller.ui.screens.container.ContainerDetailScreen
 import com.devwithzachary.completelinuxinstaller.ui.screens.container.DeletingContainerScreen
 import com.devwithzachary.completelinuxinstaller.ui.screens.dashboard.DashboardScreen
+import com.devwithzachary.completelinuxinstaller.ui.screens.donate.DonateScreen
 import com.devwithzachary.completelinuxinstaller.ui.screens.settings.SettingsScreen
 import com.devwithzachary.completelinuxinstaller.ui.screens.splash.SplashScreen
 import com.devwithzachary.completelinuxinstaller.ui.screens.terminal.TerminalScreen
@@ -53,7 +54,8 @@ enum class AppScreen(val titleRes: Int) {
     DESKTOP(R.string.nav_desktop),
     SETTINGS(R.string.nav_settings),
     ABOUT(R.string.nav_about),
-    WHATS_NEW(R.string.app_name)
+    WHATS_NEW(R.string.app_name),
+    DONATE(R.string.app_name)
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -78,6 +80,7 @@ fun MainAppContent(viewModel: MainViewModel) {
     var currentScreen by rememberSaveable { mutableStateOf(AppScreen.SPLASH) }
     var hasEvaluatedWhatsNew by rememberSaveable { mutableStateOf(false) }
     var whatsNewReturnScreen by rememberSaveable { mutableStateOf(AppScreen.DASHBOARD) }
+    var donateReturnScreen by rememberSaveable { mutableStateOf(AppScreen.SETTINGS) }
     var selectedContainerTarget by remember { mutableStateOf<Pair<String, com.devwithzachary.completelinuxinstaller.ui.screens.container.ContainerDetailTab>?>(null) }
 
     LaunchedEffect(requestedScreen) {
@@ -130,7 +133,7 @@ fun MainAppContent(viewModel: MainViewModel) {
     } else {
         val isTerminal = currentScreen == AppScreen.TERMINAL
         val isDesktop = currentScreen == AppScreen.DESKTOP
-        val isFullscreenScreen = currentScreen == AppScreen.WIZARD || currentScreen == AppScreen.WELCOME || currentScreen == AppScreen.WHATS_NEW
+        val isFullscreenScreen = currentScreen == AppScreen.WIZARD || currentScreen == AppScreen.WELCOME || currentScreen == AppScreen.WHATS_NEW || currentScreen == AppScreen.DONATE
 
         Box(
             modifier = Modifier
@@ -566,6 +569,10 @@ fun MainAppContent(viewModel: MainViewModel) {
                                 },
                                 onSetDefaultContainerClick = { containerId ->
                                     viewModel.setDefaultContainer(containerId)
+                                },
+                                onOpenDonate = {
+                                    donateReturnScreen = AppScreen.DASHBOARD
+                                    currentScreen = AppScreen.DONATE
                                 }
                             )
                         }
@@ -605,6 +612,8 @@ fun MainAppContent(viewModel: MainViewModel) {
                     AppScreen.SETTINGS -> {
                         val appThemeMode by viewModel.appThemeMode.collectAsStateWithLifecycle()
                         val useDynamicColor by viewModel.useDynamicColor.collectAsStateWithLifecycle()
+                        val appColorTheme by viewModel.appColorTheme.collectAsStateWithLifecycle()
+                        val donationBillingState by viewModel.donationBillingState.collectAsStateWithLifecycle()
                         val terminalTheme by viewModel.terminalTheme.collectAsState()
                         val fontSize by viewModel.terminalFontSize.collectAsState()
                         val fontFamily by viewModel.terminalFontFamily.collectAsState()
@@ -619,6 +628,9 @@ fun MainAppContent(viewModel: MainViewModel) {
                             onSetAppThemeMode = { mode -> viewModel.setAppThemeMode(mode) },
                             useDynamicColor = useDynamicColor,
                             onSetUseDynamicColor = { enabled -> viewModel.setUseDynamicColor(enabled) },
+                            appColorTheme = appColorTheme,
+                            unlockedDonationTiers = donationBillingState.unlockedTiers,
+                            onSetAppColorTheme = { theme -> viewModel.setAppColorTheme(theme) },
                             terminalTheme = terminalTheme,
                             terminalFontSize = fontSize,
                             terminalFontFamily = fontFamily,
@@ -646,6 +658,10 @@ fun MainAppContent(viewModel: MainViewModel) {
                             },
                             onOpenAbout = {
                                 currentScreen = AppScreen.ABOUT
+                            },
+                            onOpenDonate = {
+                                donateReturnScreen = AppScreen.SETTINGS
+                                currentScreen = AppScreen.DONATE
                             }
                         )
                     }
@@ -660,6 +676,10 @@ fun MainAppContent(viewModel: MainViewModel) {
                             isCheckingForUpdates = isCheckingForUpdates,
                             updateCheckResult = updateCheckResult,
                             onViewAppOverview = { currentScreen = AppScreen.WELCOME },
+                            onOpenDonate = {
+                                donateReturnScreen = AppScreen.ABOUT
+                                currentScreen = AppScreen.DONATE
+                            },
                             onBack = { currentScreen = AppScreen.SETTINGS }
                         )
                     }
@@ -674,6 +694,32 @@ fun MainAppContent(viewModel: MainViewModel) {
                             onDismiss = {
                                 viewModel.markWhatsNewSeen()
                                 currentScreen = whatsNewReturnScreen
+                            }
+                        )
+                    }
+
+                    AppScreen.DONATE -> {
+                        BackHandler {
+                            viewModel.clearDonationMessages()
+                            currentScreen = donateReturnScreen
+                        }
+                        val billingState by viewModel.donationBillingState.collectAsStateWithLifecycle()
+                        val appColorTheme by viewModel.appColorTheme.collectAsStateWithLifecycle()
+                        DonateScreen(
+                            billingState = billingState,
+                            activeColorTheme = appColorTheme,
+                            onDonateClick = { activity, tier ->
+                                viewModel.launchDonationPurchase(activity, tier)
+                            },
+                            onSimulateDebugDonate = { tier ->
+                                viewModel.simulateDebugDonation(tier)
+                            },
+                            onSelectColorTheme = { theme ->
+                                viewModel.setAppColorTheme(theme)
+                            },
+                            onBack = {
+                                viewModel.clearDonationMessages()
+                                currentScreen = donateReturnScreen
                             }
                         )
                     }

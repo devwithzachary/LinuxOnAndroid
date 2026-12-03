@@ -52,13 +52,17 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.devwithzachary.completelinuxinstaller.BuildConfig
+import com.devwithzachary.completelinuxinstaller.billing.DonationTier
 import com.devwithzachary.completelinuxinstaller.theme.CyberGlyphs
 import com.devwithzachary.completelinuxinstaller.theme.TerminalTheme
 import com.devwithzachary.completelinuxinstaller.ui.designsystem.LoaBottomSheet
 import com.devwithzachary.completelinuxinstaller.ui.designsystem.LoaMonospaceChip
 import com.devwithzachary.completelinuxinstaller.ui.designsystem.LoaSectionHeader
 import com.devwithzachary.completelinuxinstaller.ui.designsystem.LoaSegmentedGroup
+import com.devwithzachary.completelinuxinstaller.ui.screens.donate.AppTierIconPreview
 import com.devwithzachary.completelinuxinstaller.ui.screens.terminal.TerminalFonts
+import com.devwithzachary.completelinuxinstaller.ui.theme.AppColorTheme
 import com.devwithzachary.completelinuxinstaller.ui.theme.AppThemeMode
 import com.devwithzachary.completelinuxinstaller.ui.theme.LoaMonoTextStyle
 
@@ -69,6 +73,9 @@ fun TerminalAppearanceCard(
     onSetAppThemeMode: (AppThemeMode) -> Unit,
     useDynamicColor: Boolean,
     onSetUseDynamicColor: (Boolean) -> Unit,
+    appColorTheme: AppColorTheme = AppColorTheme.CLASSIC,
+    unlockedDonationTiers: Set<DonationTier> = emptySet(),
+    onSetAppColorTheme: (AppColorTheme) -> Unit = {},
     terminalTheme: TerminalTheme,
     terminalFontSize: Int,
     terminalFontFamily: String,
@@ -170,7 +177,63 @@ fun TerminalAppearanceCard(
                 }
             }
 
-            // 2. Dynamic Color Toggle
+            // 2. Supporter Color Theme & App Icon (Play Store unlocked tiers)
+            if (BuildConfig.IS_PLAY_STORE && unlockedDonationTiers.isNotEmpty()) {
+                item { shape ->
+                    val availableThemes = listOf(AppColorTheme.CLASSIC) +
+                        DonationTier.entries.filter { it in unlockedDonationTiers }.map { it.colorTheme }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = shape,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "App Color Theme & Icon",
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                                LoaMonospaceChip(text = appColorTheme.label)
+                            }
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                contentPadding = PaddingValues(vertical = 2.dp)
+                            ) {
+                                items(availableThemes) { theme ->
+                                    val isSelected = appColorTheme == theme
+                                    FilterChip(
+                                        selected = isSelected,
+                                        onClick = { onSetAppColorTheme(theme) },
+                                        leadingIcon = {
+                                            AppTierIconPreview(theme = theme, size = 20.dp)
+                                        },
+                                        label = {
+                                            Text(
+                                                text = theme.label,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Dynamic Color Toggle
             row(
                 title = "Dynamic Color",
                 subtitle = if (supportsDynamicColor) {

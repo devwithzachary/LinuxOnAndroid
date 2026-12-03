@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
@@ -57,6 +58,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.devwithzachary.completelinuxinstaller.BuildConfig
 import com.devwithzachary.completelinuxinstaller.R
 import com.devwithzachary.completelinuxinstaller.engine.SystemResourceMetrics
 import com.devwithzachary.completelinuxinstaller.model.ContainerInstance
@@ -89,7 +91,8 @@ fun DashboardScreen(
     onOpenContainerDesktopClick: (String) -> Unit = {},
     isContainerDesktopSetup: (String) -> Boolean = { false },
     onContainerClick: (String, ContainerDetailTab) -> Unit = { _, _ -> },
-    onSetDefaultContainerClick: (String) -> Unit = {}
+    onSetDefaultContainerClick: (String) -> Unit = {},
+    onOpenDonate: () -> Unit = {}
 ) {
     val windowSizeClass = rememberWindowSizeClass()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -109,6 +112,18 @@ fun DashboardScreen(
                     )
                 },
                 actions = {
+                    if (BuildConfig.IS_PLAY_STORE) {
+                        IconButton(
+                            onClick = onOpenDonate,
+                            modifier = Modifier.handHover()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Favorite,
+                                contentDescription = "Support Development",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
                     if (state.isInstalled && state.containers.isNotEmpty()) {
                         IconButton(
                             onClick = onInstallClick,
@@ -184,7 +199,7 @@ fun DashboardScreen(
 
                         DashboardGaugesCard(metrics = metrics)
 
-                        PatreonBanner()
+                        PatreonBanner(onOpenDonate = onOpenDonate)
                     }
                 }
             }
@@ -230,7 +245,7 @@ fun DashboardScreen(
                         )
                     }
 
-                    PatreonBanner()
+                    PatreonBanner(onOpenDonate = onOpenDonate)
                 }
             }
         }

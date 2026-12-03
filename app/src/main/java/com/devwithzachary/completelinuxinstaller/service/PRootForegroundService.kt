@@ -271,7 +271,7 @@ class PRootForegroundService : Service() {
         }
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_logo)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle(title)
             .setContentText(status.buildSummaryText())
             .setOngoing(true)
@@ -279,12 +279,12 @@ class PRootForegroundService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(openTerminalPendingIntent)
             .addAction(
-                R.drawable.ic_launcher_logo,
+                R.drawable.ic_launcher_monochrome,
                 getString(R.string.notification_action_open_terminal),
                 openTerminalPendingIntent
             )
             .addAction(
-                R.drawable.ic_launcher_logo,
+                R.drawable.ic_launcher_monochrome,
                 getString(R.string.notification_action_stop_session),
                 stopSessionPendingIntent
             )

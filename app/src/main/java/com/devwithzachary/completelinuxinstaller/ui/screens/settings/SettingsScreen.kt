@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -33,6 +34,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.devwithzachary.completelinuxinstaller.BuildConfig
 import com.devwithzachary.completelinuxinstaller.R
+import com.devwithzachary.completelinuxinstaller.billing.DonationTier
 import com.devwithzachary.completelinuxinstaller.engine.UpdateCheckResult
 import com.devwithzachary.completelinuxinstaller.theme.TerminalTheme
 import com.devwithzachary.completelinuxinstaller.ui.DashboardUiState
@@ -42,6 +44,7 @@ import com.devwithzachary.completelinuxinstaller.ui.screens.settings.cards.AppUp
 import com.devwithzachary.completelinuxinstaller.ui.screens.settings.cards.BackgroundServiceCard
 import com.devwithzachary.completelinuxinstaller.ui.screens.settings.cards.SystemDiagnosticsCard
 import com.devwithzachary.completelinuxinstaller.ui.screens.settings.cards.TerminalAppearanceCard
+import com.devwithzachary.completelinuxinstaller.ui.theme.AppColorTheme
 import com.devwithzachary.completelinuxinstaller.ui.theme.AppThemeMode
 import com.devwithzachary.completelinuxinstaller.ui.theme.LinuxOnAndroidTheme
 import com.devwithzachary.completelinuxinstaller.ui.util.rememberWindowSizeClass
@@ -54,6 +57,9 @@ fun SettingsScreen(
     onSetAppThemeMode: (AppThemeMode) -> Unit = {},
     useDynamicColor: Boolean = true,
     onSetUseDynamicColor: (Boolean) -> Unit = {},
+    appColorTheme: AppColorTheme = AppColorTheme.CLASSIC,
+    unlockedDonationTiers: Set<DonationTier> = emptySet(),
+    onSetAppColorTheme: (AppColorTheme) -> Unit = {},
     terminalTheme: TerminalTheme = TerminalTheme.DEFAULT,
     terminalFontSize: Int = 13,
     terminalFontFamily: String = "Monospace",
@@ -74,7 +80,8 @@ fun SettingsScreen(
     isShowWhatsNewOnUpdateEnabled: Boolean = true,
     onSetShowWhatsNewOnUpdate: (Boolean) -> Unit = {},
     onOpenWhatsNew: () -> Unit = {},
-    onOpenAbout: () -> Unit = {}
+    onOpenAbout: () -> Unit = {},
+    onOpenDonate: () -> Unit = {}
 ) {
     val windowSizeClass = rememberWindowSizeClass()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -128,6 +135,9 @@ fun SettingsScreen(
                             onSetAppThemeMode = onSetAppThemeMode,
                             useDynamicColor = useDynamicColor,
                             onSetUseDynamicColor = onSetUseDynamicColor,
+                            appColorTheme = appColorTheme,
+                            unlockedDonationTiers = unlockedDonationTiers,
+                            onSetAppColorTheme = onSetAppColorTheme,
                             terminalTheme = terminalTheme,
                             terminalFontSize = terminalFontSize,
                             terminalFontFamily = terminalFontFamily,
@@ -167,7 +177,10 @@ fun SettingsScreen(
                             onGenerateDebugReport = onGenerateDebugReport
                         )
 
-                        AboutSettingsSection(onOpenAbout = onOpenAbout)
+                        AboutSettingsSection(
+                            onOpenAbout = onOpenAbout,
+                            onOpenDonate = onOpenDonate
+                        )
                     }
                 }
             }
@@ -191,6 +204,9 @@ fun SettingsScreen(
                         onSetAppThemeMode = onSetAppThemeMode,
                         useDynamicColor = useDynamicColor,
                         onSetUseDynamicColor = onSetUseDynamicColor,
+                        appColorTheme = appColorTheme,
+                        unlockedDonationTiers = unlockedDonationTiers,
+                        onSetAppColorTheme = onSetAppColorTheme,
                         terminalTheme = terminalTheme,
                         terminalFontSize = terminalFontSize,
                         terminalFontFamily = terminalFontFamily,
@@ -222,7 +238,10 @@ fun SettingsScreen(
                         onGenerateDebugReport = onGenerateDebugReport
                     )
 
-                    AboutSettingsSection(onOpenAbout = onOpenAbout)
+                    AboutSettingsSection(
+                        onOpenAbout = onOpenAbout,
+                        onOpenDonate = onOpenDonate
+                    )
                 }
             }
         }
@@ -231,7 +250,8 @@ fun SettingsScreen(
 
 @Composable
 private fun AboutSettingsSection(
-    onOpenAbout: () -> Unit
+    onOpenAbout: () -> Unit,
+    onOpenDonate: () -> Unit
 ) {
     val appTitle = stringResource(R.string.app_title)
 
@@ -242,6 +262,21 @@ private fun AboutSettingsSection(
         LoaSectionHeader(title = stringResource(R.string.nav_about))
 
         LoaSegmentedGroup {
+            if (BuildConfig.IS_PLAY_STORE) {
+                row(
+                    title = "Support the Project",
+                    subtitle = "Donate & unlock Bronze, Silver, Gold, or Diamond themes and icons",
+                    leadingIcon = Icons.Rounded.Favorite,
+                    trailingContent = {
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    onClick = onOpenDonate
+                )
+            }
             row(
                 title = appTitle,
                 subtitle = "v${BuildConfig.VERSION_NAME} • Version info, community, credits & changelog",

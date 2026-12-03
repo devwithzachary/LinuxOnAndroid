@@ -2,6 +2,13 @@
 
 All notable changes to the LinuxOnAndroid project will be documented in this file.
 
+## [1.10.1] - 2026-12-03
+
+### What's New
+- Added an in-app donation screen for Google Play users with repeatable Bronze, Silver, Gold, and Diamond supporter tiers.
+- Added unlockable Bronze, Silver, Gold, and Diamond app color themes and matching custom app icons for Play Store supporters.
+- Added a vector adaptive app icon and Android Material You monochrome themed icon support across all builds.
+
 ## [1.10.0] - 2026-12-02
 
 ### What's New

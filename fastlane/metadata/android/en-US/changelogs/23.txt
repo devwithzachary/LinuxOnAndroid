@@ -1,0 +1,4 @@
+What's New
+- Added an in-app donation screen for Google Play users with repeatable Bronze, Silver, Gold, and Diamond tiers.
+- Added unlockable Bronze, Silver, Gold, and Diamond app themes and matching custom launcher icons for supporters.
+- Added a vector adaptive app icon and Android Material You monochrome themed icon support.

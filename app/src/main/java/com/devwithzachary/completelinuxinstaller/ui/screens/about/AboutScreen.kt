@@ -70,6 +70,7 @@ fun AboutScreen(
     isCheckingForUpdates: Boolean = false,
     updateCheckResult: UpdateCheckResult? = null,
     onViewAppOverview: () -> Unit = {},
+    onOpenDonate: () -> Unit = {},
     onBack: (() -> Unit)? = null
 ) {
     val uriHandler = LocalUriHandler.current
@@ -334,6 +335,22 @@ fun AboutScreen(
                                 }
                             }
                         )
+                        if (BuildConfig.IS_PLAY_STORE) {
+                            row(
+                                title = "Support the Project",
+                                subtitle = "Donate to support development and unlock Bronze, Silver, Gold, or Diamond themes and icons",
+                                subtitleMaxLines = 3,
+                                leadingIcon = Icons.Rounded.Favorite,
+                                trailingContent = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ChevronRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                },
+                                onClick = onOpenDonate
+                            )
+                        }
                         if (!BuildConfig.IS_PLAY_STORE) {
                             row(
                                 title = patreonTitle,

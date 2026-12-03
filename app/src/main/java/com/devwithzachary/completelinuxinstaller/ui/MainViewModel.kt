@@ -1,5 +1,6 @@
 package com.devwithzachary.completelinuxinstaller.ui
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.util.Log
@@ -7,6 +8,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.devwithzachary.completelinuxinstaller.BuildConfig
+import com.devwithzachary.completelinuxinstaller.billing.DonationBillingClient
+import com.devwithzachary.completelinuxinstaller.billing.DonationBillingState
+import com.devwithzachary.completelinuxinstaller.billing.DonationPreferences
+import com.devwithzachary.completelinuxinstaller.billing.DonationTier
+import com.devwithzachary.completelinuxinstaller.billing.PlayBillingManager
 import com.devwithzachary.completelinuxinstaller.engine.DownloadState
 import com.devwithzachary.completelinuxinstaller.engine.DiagnosticsManager
 import com.devwithzachary.completelinuxinstaller.engine.GitHubRelease
@@ -54,6 +60,8 @@ import com.devwithzachary.completelinuxinstaller.model.ContainerInstance
 import com.devwithzachary.completelinuxinstaller.model.DistroCatalog
 import com.devwithzachary.completelinuxinstaller.service.PRootForegroundService
 import com.devwithzachary.completelinuxinstaller.ui.screens.terminal.TerminalFonts
+import com.devwithzachary.completelinuxinstaller.ui.theme.AppColorTheme
+import com.devwithzachary.completelinuxinstaller.ui.theme.AppIconManager
 import com.devwithzachary.completelinuxinstaller.ui.theme.AppThemeMode
 
 enum class InitStep(val stringResId: Int) {
@@ -270,6 +278,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _useDynamicColor = MutableStateFlow(loadUseDynamicColor())
     val useDynamicColor: StateFlow<Boolean> = _useDynamicColor.asStateFlow()
 
+    private val donationPreferences = DonationPreferences(prefs)
+    private val billingManager: DonationBillingClient = PlayBillingManager(
+        context = application,
+        preferences = donationPreferences,
+        onTierUnlocked = { tier -> onDonationTierUnlocked(tier) }
+    ).also {
+        if (BuildConfig.IS_PLAY_STORE) {
+            it.startConnection()
+        }
+    }
+    val donationBillingState: StateFlow<DonationBillingState> = billingManager.state
+
+    private val _appColorTheme = MutableStateFlow(loadAppColorTheme())
+    val appColorTheme: StateFlow<AppColorTheme> = _appColorTheme.asStateFlow()
+
     private val _dashboardState = MutableStateFlow(
         DashboardUiState(
             sshPort = loadSshPort(),
@@ -469,6 +492,58 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setUseDynamicColor(enabled: Boolean) {
         prefs.edit().putBoolean("use_dynamic_color", enabled).apply()
         _useDynamicColor.value = enabled
+        if (enabled && _appColorTheme.value != AppColorTheme.CLASSIC) {
+            setAppColorTheme(AppColorTheme.CLASSIC)
+        }
+    }
+
+    private fun loadAppColorTheme(): AppColorTheme {
+        if (!BuildConfig.IS_PLAY_STORE) return AppColorTheme.CLASSIC
+        val saved = donationPreferences.getActiveColorTheme()
+        val requiredTier = DonationTier.fromTheme(saved)
+        return if (requiredTier == null || requiredTier in donationPreferences.getUnlockedTiers()) {
+            saved
+        } else {
+            AppColorTheme.CLASSIC
+        }
+    }
+
+    fun setAppColorTheme(theme: AppColorTheme) {
+        val targetTheme = if (theme == AppColorTheme.CLASSIC) {
+            AppColorTheme.CLASSIC
+        } else {
+            val requiredTier = DonationTier.fromTheme(theme)
+            if (BuildConfig.IS_PLAY_STORE && requiredTier != null && requiredTier in donationPreferences.getUnlockedTiers()) {
+                theme
+            } else {
+                AppColorTheme.CLASSIC
+            }
+        }
+        donationPreferences.setActiveColorTheme(targetTheme)
+        _appColorTheme.value = targetTheme
+        if (targetTheme != AppColorTheme.CLASSIC && _useDynamicColor.value) {
+            prefs.edit().putBoolean("use_dynamic_color", false).apply()
+            _useDynamicColor.value = false
+        }
+        AppIconManager.applyAppIcon(getApplication(), targetTheme)
+    }
+
+    private fun onDonationTierUnlocked(tier: DonationTier) {
+        setAppColorTheme(tier.colorTheme)
+    }
+
+    fun launchDonationPurchase(activity: Activity, tier: DonationTier) {
+        if (!BuildConfig.IS_PLAY_STORE) return
+        billingManager.launchDonationPurchase(activity, tier)
+    }
+
+    fun simulateDebugDonation(tier: DonationTier) {
+        if (!BuildConfig.IS_PLAY_STORE || !BuildConfig.DEBUG) return
+        billingManager.simulateDebugDonation(tier)
+    }
+
+    fun clearDonationMessages() {
+        billingManager.clearMessages()
     }
 
     private fun loadDefaultTerminalUser(): String {
@@ -1633,6 +1708,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         super.onCleared()
+        billingManager.destroy()
         desktopSessionManager.stopDesktopSession()
     }
 }

@@ -6,9 +6,9 @@ plugins {
   alias(libs.plugins.kotlin.serialization)
 }
 
-android {
-    val isPlayStoreBuild = (project.findProperty("playStoreBuild") as? String)?.toBoolean() ?: false
+val isPlayStoreBuild = (project.findProperty("playStoreBuild") as? String)?.toBoolean() ?: false
 
+android {
     namespace = "com.devwithzachary.completelinuxinstaller"
     compileSdk {
         version = release(37) {
@@ -20,14 +20,22 @@ android {
         applicationId = "com.devwithzachary.completelinuxinstaller"
         minSdk = 24
         targetSdk = 36
-        versionCode = 22
-        versionName = "1.10.0"
+        versionCode = 23
+        versionName = "1.10.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("boolean", "IS_PLAY_STORE", isPlayStoreBuild.toString())
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        }
+    }
+
+    sourceSets {
+        getByName("main") {
+            val variantSrcDir = if (isPlayStoreBuild) "src/playstore/java" else "src/foss/java"
+            java.directories.add(variantSrcDir)
+            kotlin.directories.add(variantSrcDir)
         }
     }
 
@@ -167,4 +175,9 @@ dependencies {
   implementation(libs.androidx.navigation3.ui)
   implementation(libs.androidx.navigation3.runtime)
   implementation(libs.androidx.lifecycle.viewmodel.navigation3)
+
+  // Google Play Billing (Play Store builds only; omitted from F-Droid/FOSS builds)
+  if (isPlayStoreBuild) {
+    implementation("com.android.billingclient:billing-ktx:7.1.1")
+  }
 }

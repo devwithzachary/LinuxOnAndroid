@@ -17,6 +17,7 @@ import com.devwithzachary.completelinuxinstaller.service.PRootForegroundService
 import com.devwithzachary.completelinuxinstaller.ui.AppScreen
 import com.devwithzachary.completelinuxinstaller.ui.MainAppContent
 import com.devwithzachary.completelinuxinstaller.ui.MainViewModel
+import com.devwithzachary.completelinuxinstaller.ui.theme.AppColorTheme
 import com.devwithzachary.completelinuxinstaller.ui.theme.AppThemeMode
 import com.devwithzachary.completelinuxinstaller.ui.theme.LinuxOnAndroidTheme
 
@@ -32,6 +33,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val appThemeMode by mainViewModel.appThemeMode.collectAsStateWithLifecycle()
             val useDynamicColor by mainViewModel.useDynamicColor.collectAsStateWithLifecycle()
+            val appColorTheme by mainViewModel.appColorTheme.collectAsStateWithLifecycle()
             val darkTheme = when (appThemeMode) {
                 AppThemeMode.SYSTEM -> isSystemInDarkTheme()
                 AppThemeMode.LIGHT -> false
@@ -39,7 +41,8 @@ class MainActivity : ComponentActivity() {
             }
             LinuxOnAndroidTheme(
                 darkTheme = darkTheme,
-                dynamicColor = useDynamicColor
+                dynamicColor = useDynamicColor,
+                colorTheme = appColorTheme
             ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),

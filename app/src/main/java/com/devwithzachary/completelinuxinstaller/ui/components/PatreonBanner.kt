@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,9 +40,10 @@ import com.devwithzachary.completelinuxinstaller.ui.theme.LoaSegmentedSingleShap
 
 @Composable
 fun PatreonBanner(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenDonate: (() -> Unit)? = null
 ) {
-    if (BuildConfig.IS_PLAY_STORE) return
+    if (BuildConfig.IS_PLAY_STORE && onOpenDonate == null) return
     val isInspection = LocalInspectionMode.current
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -106,48 +108,68 @@ fun PatreonBanner(
                 }
 
                 Text(
-                    text = stringResource(R.string.patreon_banner_text),
+                    text = if (BuildConfig.IS_PLAY_STORE) {
+                        "Love Complete Linux Installer? Support ongoing development and unlock Bronze, Silver, Gold, or Diamond app themes and icons."
+                    } else {
+                        stringResource(R.string.patreon_banner_text)
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.widthIn(max = 560.dp)
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            try {
-                                uriHandler.openUri(patreonUrl)
-                            } catch (_: Exception) {
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                if (BuildConfig.IS_PLAY_STORE) {
+                    Button(
+                        onClick = { onOpenDonate?.invoke() },
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                     ) {
-                        Text(
-                            text = stringResource(R.string.btn_join_patreon),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                        Icon(
+                            imageVector = Icons.Rounded.Favorite,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
                         )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("View Supporter Tiers")
                     }
-
-                    OutlinedButton(
-                        onClick = {
-                            try {
-                                uriHandler.openUri(buymeacoffeeUrl)
-                            } catch (_: Exception) {
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = stringResource(R.string.btn_buy_me_a_coffee),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        OutlinedButton(
+                            onClick = {
+                                try {
+                                    uriHandler.openUri(patreonUrl)
+                                } catch (_: Exception) {
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.btn_join_patreon),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                try {
+                                    uriHandler.openUri(buymeacoffeeUrl)
+                                } catch (_: Exception) {
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.btn_buy_me_a_coffee),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }

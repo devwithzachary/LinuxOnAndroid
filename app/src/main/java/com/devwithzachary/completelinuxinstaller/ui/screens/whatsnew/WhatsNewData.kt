@@ -3,7 +3,9 @@ package com.devwithzachary.completelinuxinstaller.ui.screens.whatsnew
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.DesktopWindows
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -36,14 +38,34 @@ object WhatsNewLogic {
 }
 
 val CURRENT_WHATS_NEW_RELEASE: WhatsNewRelease = WhatsNewRelease(
-    versionKey = "1.10.0",
-    displayVersion = "v1.10.0",
-    headline = "Native X11 Desktop, Audio Forwarding & Speed Boosts",
-    subtitle = "Welcome to LinuxOnAndroid 1.10.0. Here is what is new, changed, and fixed in this release.",
+    versionKey = "1.10.1",
+    displayVersion = "v1.10.1",
+    headline = "Vector Adaptive Icons & Supporter Themes",
+    subtitle = "Welcome to LinuxOnAndroid 1.10.1. Here is what is new in this release.",
     features = listOf(
         WhatsNewFeature(
             badge = "NEW",
-            title = "Native X11 Display Engine & Clipboard Sync",
+            title = "Vector Adaptive & Material You App Icon",
+            summary = "Converted the app icon into crisp adaptive VectorDrawables with Android 13+ Material You monochrome themed icon support.",
+            stepsToFind = listOf(
+                "Long-press your Android home screen and enable Themed Icons in Wallpaper & style.",
+                "The LinuxOnAndroid launcher icon now adapts cleanly to your system palette."
+            ),
+            icon = Icons.Rounded.Palette
+        ),
+        WhatsNewFeature(
+            badge = "NEW",
+            title = "Supporter Donations, Themes & Icons (Play Store)",
+            summary = "Play Store users can support the project with repeatable Bronze, Silver, Gold, and Diamond donations to unlock matching app themes and custom launcher icons.",
+            stepsToFind = listOf(
+                "Open Settings -> Support the Project on Google Play builds.",
+                "Choose a tier to unlock its Material 3 color palette and matching app icon."
+            ),
+            icon = Icons.Rounded.Favorite
+        ),
+        WhatsNewFeature(
+            badge = "NEW",
+            title = "Native X11 Display Engine, Audio & New Desktops",
             summary = "Added an embedded Native X11 display engine as the default option for desktop sessions, bringing live resizing, a visible trackpad pointer, and two-way clipboard sync with Android.",
             stepsToFind = listOf(
                 "Open the Desktop tab and keep Native X11 selected under Display Engine.",
