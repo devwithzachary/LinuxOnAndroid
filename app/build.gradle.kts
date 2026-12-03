@@ -20,7 +20,7 @@ android {
         applicationId = "com.devwithzachary.completelinuxinstaller"
         minSdk = 24
         targetSdk = 36
-        versionCode = 23
+        versionCode = 24
         versionName = "1.10.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
