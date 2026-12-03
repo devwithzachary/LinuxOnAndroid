@@ -178,6 +178,6 @@ dependencies {
 
   // Google Play Billing (Play Store builds only; omitted from F-Droid/FOSS builds)
   if (isPlayStoreBuild) {
-    implementation("com.android.billingclient:billing-ktx:7.1.1")
+    implementation("com.android.billingclient:billing-ktx:8.3.0")
   }
 }

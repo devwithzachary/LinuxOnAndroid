@@ -44,6 +44,7 @@ class PlayBillingManager(
 
     private val billingClient: BillingClient = BillingClient.newBuilder(context.applicationContext)
         .setListener(this)
+        .enableAutoServiceReconnection()
         .enablePendingPurchases(
             PendingPurchasesParams.newBuilder()
                 .enableOneTimeProducts()
@@ -90,16 +91,18 @@ class PlayBillingManager(
             .setProductList(productList)
             .build()
 
-        billingClient.queryProductDetailsAsync(params) { billingResult, productDetailsList ->
+        billingClient.queryProductDetailsAsync(params) { billingResult, queryProductDetailsResult ->
             if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
                 scope.launch {
                     productDetailsById.clear()
-                    productDetailsList.forEach { details ->
+                    queryProductDetailsResult.productDetailsList.forEach { details ->
                         productDetailsById[details.productId] = details
                     }
                     val updatedProducts = DonationTier.entries.map { tier ->
                         val details = productDetailsById[tier.productId]
-                        val price = details?.oneTimePurchaseOfferDetails?.formattedPrice ?: tier.defaultPrice
+                        val offer = details?.oneTimePurchaseOfferDetailsList?.firstOrNull()
+                            ?: details?.oneTimePurchaseOfferDetails
+                        val price = offer?.formattedPrice ?: tier.defaultPrice
                         DonationProductUi(
                             tier = tier,
                             formattedPrice = price,
@@ -141,9 +144,14 @@ class PlayBillingManager(
             queryDonationProducts()
             return
         }
-        val productParams = BillingFlowParams.ProductDetailsParams.newBuilder()
+        val offerToken = details.oneTimePurchaseOfferDetailsList?.firstOrNull()?.offerToken
+            ?: details.oneTimePurchaseOfferDetails?.offerToken
+        val productParamsBuilder = BillingFlowParams.ProductDetailsParams.newBuilder()
             .setProductDetails(details)
-            .build()
+        if (!offerToken.isNullOrBlank()) {
+            productParamsBuilder.setOfferToken(offerToken)
+        }
+        val productParams = productParamsBuilder.build()
         val flowParams = BillingFlowParams.newBuilder()
             .setProductDetailsParamsList(listOf(productParams))
             .build()
