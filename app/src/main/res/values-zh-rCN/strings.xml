@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Linux 安装器</string>
+    <string name="app_title">完整 Linux 安装器</string>
+    <string name="app_tagline">基于 PRoot 的 Android Linux 容器管理器</string>
+    <string name="app_tagline_hero">面向无 Root Android 设备，基于 PRoot 的 Linux 镜像管理器。</string>
+    <string name="website_domain">linuxonandroid.com</string>
+    <string name="website_url">https://linuxonandroid.com</string>
+    <string name="discord_url">https://discord.gg/QdT9yCrKmV</string>
+    <string name="patreon_url">https://www.patreon.com/cw/DevWithZachary/membership</string>
+    <string name="buymeacoffee_url">https://www.buymeacoffee.com/devwithzachary</string>
+    <string name="github_issues_url">https://github.com/devwithzachary/LinuxOnAndroid/issues</string>
+    <!-- Splash & Initialization -->
+    <string name="splash_init_verifying_binaries">正在校验CPU架构与PRoot二进制文件…</string>
+    <string name="splash_init_checking_filesystem">正在检查Linux根文件系统与存储空间…</string>
+    <string name="splash_init_preparing">正在准备容器运行环境…</string>
+    <string name="splash_init_slow_warning">启动耗时超出预期（%1$d 秒）。根文件系统可能繁忙或已损坏。</string>
+    <string name="splash_retry">重试</string>
+    <string name="splash_continue_anyway">仍然继续</string>
+    <!-- Foreground Service & Resource Monitor -->
+    <string name="notification_channel_name">Linux容器与服务监控</string>
+    <string name="notification_channel_desc">显示活跃Linux容器会话、服务端以及后台编译状态。</string>
+    <string name="notification_title_active">Linux容器正在运行</string>
+    <string name="notification_title_idle">Linux容器待机</string>
+    <string name="notification_action_open_terminal">打开终端</string>
+    <string name="notification_action_stop_session">结束会话</string>
+    <string name="notification_status_terminal_active">终端会话已激活</string>
+    <string name="notification_status_ssh_listening">SSH监听端口：%1$d</string>
+    <string name="notification_status_vnc_active">VNC服务端口：5901</string>
+    <string name="notification_status_nginx_active">NGINX服务端口：80</string>
+    <string name="setting_keep_alive_title">后台运行与WakeLock唤醒锁</string>
+    <string name="setting_keep_alive_desc">运行常驻前台服务并启用部分CPU唤醒锁，防止Android休眠模式与幽灵进程查杀终止编译任务、SSH服务或终端会话。</string>
+    <string name="setting_keep_screen_on_title">终端活跃时保持屏幕常亮</string>
+    <string name="setting_keep_screen_on_desc">终端会话显示期间保持屏幕不休眠，长时间任务可直接查看，无需触碰屏幕。</string>
+    <!-- Navigation Tabs -->
+    <string name="nav_dashboard">总览面板</string>
+    <string name="nav_terminal">终端</string>
+    <string name="nav_desktop">桌面</string>
+    <string name="nav_software">软件</string>
+    <string name="nav_settings">设置</string>
+    <string name="nav_about">关于</string>
+</resources>
