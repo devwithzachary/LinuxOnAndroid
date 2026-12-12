@@ -14,9 +14,9 @@ val NmapNettoolsRecipe = SoftwareRecipe(
         PackageManagerType.APT to listOf("nmap"),
         PackageManagerType.DNF to listOf("nmap"),
         PackageManagerType.APK to listOf("nmap"),
-        PackageManagerType.PACMAN to listOf("nmap")
+        PackageManagerType.PACMAN to listOf("nmap"),
+        PackageManagerType.XBPS to listOf("nmap")
     ),
-    unsupportedDistros = setOf("void_rolling"),
     postInstallNotes = "Run 'nmap -sT <host>' (use TCP connect scans in PRoot without raw sockets)."
 )
 

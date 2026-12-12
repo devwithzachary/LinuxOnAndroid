@@ -1,5 +1,6 @@
 package com.devwithzachary.completelinuxinstaller.model
 
+import com.devwithzachary.completelinuxinstaller.model.software.SoftwareRecipeCatalog
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -231,6 +232,24 @@ class DistroCatalogTest {
         val sshLaunchCmd = void.getSoftwarePackageLaunchCommand("openssh_server", 2222)
         assertNotNull("Void ssh launch command must exist", sshLaunchCmd)
         assertTrue("Void ssh launch command must launch sshd on port 2222", sshLaunchCmd!!.contains("sshd -p 2222"))
+    }
+
+    @Test
+    fun testNmapNettools_installsViaXBPSOnVoid() {
+        val recipe = SoftwareRecipeCatalog.getById("nmap_nettools")
+        assertNotNull("nmap_nettools recipe must exist", recipe)
+        assertFalse("nmap must not be declared unsupported on Void", "void_rolling" in recipe!!.unsupportedDistros)
+
+        val void = DistroCatalog.VOID_ROLLING
+        val installCmd = void.getSoftwarePackageInstallCommand("nmap_nettools")
+        assertNotNull("Void must provide an XBPS install command for nmap_nettools", installCmd)
+        assertTrue("Void nmap install must go through xbps-install", installCmd!!.contains("xbps-install"))
+        assertTrue("Void nmap install must install nmap", installCmd.contains("nmap"))
+        assertFalse("Void nmap install must never fall back to apt-get", installCmd.contains("apt-get"))
+
+        val uninstallCmd = void.getSoftwarePackageUninstallCommand("nmap_nettools")
+        assertTrue("Void nmap uninstall must go through xbps-remove", uninstallCmd.contains("xbps-remove"))
+        assertTrue("Void nmap uninstall must remove nmap", uninstallCmd.contains("nmap"))
     }
 
     @Test
