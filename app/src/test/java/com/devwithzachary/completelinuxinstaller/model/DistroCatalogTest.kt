@@ -475,7 +475,7 @@ class DistroCatalogTest {
     @Test
     fun testAllDistros_supportAllPresetSoftwarePackages() {
         val presets = SoftwarePackage.getPresets()
-        assertEquals(36, presets.size)
+        assertEquals(37, presets.size)
 
         for (distro in DistroCatalog.ALL_DISTROS) {
             for (pkg in presets) {
@@ -499,6 +499,30 @@ class DistroCatalogTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun testInitdServiceManager_usesEachDistroPackageManagerAndSkipsNativeInitDistros() {
+        val ubuntuCmd = DistroCatalog.UBUNTU_26_04.getSoftwarePackageInstallCommand("initd_service_manager")
+        assertNotNull("Ubuntu must support initd_service_manager", ubuntuCmd)
+        assertTrue("Ubuntu initd install must use apt", ubuntuCmd!!.contains("apt-get install -y"))
+
+        val fedoraCmd = DistroCatalog.FEDORA_45.getSoftwarePackageInstallCommand("initd_service_manager")
+        assertNotNull("Fedora must support initd_service_manager", fedoraCmd)
+        assertTrue("Fedora initd install must use dnf", fedoraCmd!!.contains("dnf install -y"))
+
+        val archCmd = DistroCatalog.ARCH_ARM.getSoftwarePackageInstallCommand("initd_service_manager")
+        assertNotNull("Arch must support initd_service_manager", archCmd)
+        assertTrue("Arch initd install must use pacman", archCmd!!.contains("pacman -Sy"))
+
+        assertNull(
+            "Alpine (OpenRC) must not expose initd_service_manager",
+            DistroCatalog.ALPINE_3_24.getSoftwarePackageInstallCommand("initd_service_manager")
+        )
+        assertNull(
+            "Void (runit) must not expose initd_service_manager",
+            DistroCatalog.VOID_ROLLING.getSoftwarePackageInstallCommand("initd_service_manager")
+        )
     }
 
     @Test
