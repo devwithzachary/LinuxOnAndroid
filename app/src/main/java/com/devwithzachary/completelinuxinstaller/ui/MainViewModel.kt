@@ -774,7 +774,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val distroDef = com.devwithzachary.completelinuxinstaller.model.DistroCatalog.getById(container.distroId.ifBlank { container.distroName })
         val containerPresets = SoftwarePackage.getPresetsForContainer(container, _sshPort.value).associateBy { it.id }
 
-        return _packages.value.map { pkg ->
+        val supportedPackages = _packages.value.filter { pkg -> distroDef.id !in pkg.unsupportedDistros }
+
+        return supportedPackages.map { pkg ->
             val basePkg = containerPresets[pkg.id] ?: pkg
             val effectiveLaunchCommand = distroDef.getSoftwarePackageLaunchCommand(pkg.id, _sshPort.value, container) ?: basePkg.launchCommand
             val effectiveBinaries = distroDef.getSoftwarePackageExpectedBinaries(pkg.id) ?: basePkg.expectedBinaries
