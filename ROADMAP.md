@@ -62,7 +62,7 @@ Focused on closing the gap between mobile VNC and a true portable Linux workstat
 
 ---
 
-## v1.11.0 - Terminal, Container & Workflow Power Features
+## v1.11.0 - Terminal, Container & Workflow Power Features (Shipped)
 
 Focused on developer ergonomics, container portability, and addressing long-standing enhancement requests:
 

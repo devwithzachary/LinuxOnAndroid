@@ -21,9 +21,35 @@ data class ReleaseChangelog(
 
 val APP_CHANGELOG_HISTORY: List<ReleaseChangelog> = listOf(
     ReleaseChangelog(
-        version = "v1.10.1",
+        version = "v1.11.0",
         date = "December 2026",
         initialExpanded = true,
+        highlights = listOf(
+            "Added immersive full-screen mode for both Terminal and Desktop sessions with a compact floating exit toggle and a curved-screen corner buffer option for desktops.",
+            "Added in-terminal text search and tappable URLs and file paths directly inside terminal output.",
+            "Added split-pane terminal layouts with a draggable divider, opening side by side on tablets and Android PC Mode and stacked on phones.",
+            "Added 10 new built-in terminal color presets, named custom themes with JSON and Termux import and export, bundled Nerd Font symbol rendering, and custom font file import.",
+            "Added custom rootfs archive import in the Setup Wizard for user-supplied tar.gz, tar.xz, and tar Linux images.",
+            "Added container cloning in Container Settings to duplicate an existing container before trying upgrades or configuration changes.",
+            "Added per-container service auto-start profiles to automatically launch installed services or a custom startup command when a container starts.",
+            "Added a Disk Space Analyzer and Cache Cleaner in Container Settings to inspect storage usage and clear package manager, user, and log caches in one tap.",
+            "Added a lightweight initd service manager package in the Software Center so supported distributions can run systemctl commands without full systemd.",
+            "Added initial Simplified Chinese translations across app screens.",
+            "Simplified the Terminal and Desktop top toolbars into a cleaner three-icon bar with an overflow menu for secondary actions.",
+            "Updated the Alpine Linux base image to Alpine 3.25.1 and refreshed fallback checksums for Debian 13 and Arch Linux.",
+            "Updated Void Linux to install Nmap directly via XBPS in the Software Center.",
+            "Updated failed Software Center package cards to display the error summary and a View Logs button directly on the card.",
+            "Fixed container downloads that silently produced empty rootfs folders when a download failed or redirected, causing missing shell errors on launch.",
+            "Fixed touch and mouse wheel scrolling inside full-screen terminal apps like OpenCode and Neovim.",
+            "Fixed text selection handles clipping outside the screen near the edges of the terminal.",
+            "Fixed the soft keyboard covering password fields in the Setup Wizard configuration step.",
+            "Fixed crashes related to background foreground-service notifications, failed one-shot desktop helper processes, and text input in Native X11 sessions."
+        )
+    ),
+    ReleaseChangelog(
+        version = "v1.10.1",
+        date = "December 2026",
+        initialExpanded = false,
         highlights = listOf(
             "Added an in-app donation screen for Google Play users with repeatable Bronze, Silver, Gold, and Diamond supporter tiers.",
             "Added unlockable Bronze, Silver, Gold, and Diamond app color themes and matching custom app icons for Play Store supporters.",

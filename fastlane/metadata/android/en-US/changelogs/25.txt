@@ -1,0 +1,8 @@
+What's New
+- Full-screen mode for Terminal and Desktop, plus a curved-screen corner buffer.
+- Terminal search, tappable links, and split-pane terminal layouts.
+- 16 terminal themes, theme import/export, Nerd Font icons, and custom font import.
+- Custom rootfs import, container cloning, service auto-start, disk cache cleaner, and initd.
+
+What's Fixed
+- Fixed TUI scrolling, selection handle clipping, wizard keyboard overlap, empty rootfs installs, and crashes.

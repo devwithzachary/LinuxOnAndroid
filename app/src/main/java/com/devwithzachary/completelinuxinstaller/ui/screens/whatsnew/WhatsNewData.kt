@@ -1,13 +1,13 @@
 package com.devwithzachary.completelinuxinstaller.ui.screens.whatsnew
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.DesktopWindows
-import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Splitscreen
 import androidx.compose.ui.graphics.vector.ImageVector
 
 data class WhatsNewFeature(
@@ -38,81 +38,78 @@ object WhatsNewLogic {
 }
 
 val CURRENT_WHATS_NEW_RELEASE: WhatsNewRelease = WhatsNewRelease(
-    versionKey = "1.10.1",
-    displayVersion = "v1.10.1",
-    headline = "Vector Adaptive Icons & Supporter Themes",
-    subtitle = "Welcome to LinuxOnAndroid 1.10.1. Here is what is new in this release.",
+    versionKey = "1.11.0",
+    displayVersion = "v1.11.0",
+    headline = "Terminal Power Features & Container Tools",
+    subtitle = "Welcome to LinuxOnAndroid 1.11.0. Here is what is new in this release.",
     features = listOf(
         WhatsNewFeature(
             badge = "NEW",
-            title = "Vector Adaptive & Material You App Icon",
-            summary = "Converted the app icon into crisp adaptive VectorDrawables with Android 13+ Material You monochrome themed icon support.",
+            title = "Full-Screen Mode & Curved-Screen Buffer",
+            summary = "Hide system bars and app chrome in both Terminal and Desktop sessions, with a compact floating exit button and a corner buffer for curved displays.",
             stepsToFind = listOf(
-                "Long-press your Android home screen and enable Themed Icons in Wallpaper & style.",
-                "The LinuxOnAndroid launcher icon now adapts cleanly to your system palette."
+                "Tap the Fullscreen icon in the Terminal or Desktop top bar (or press Ctrl+Alt+F).",
+                "Open the Desktop overflow menu or Settings to set a Screen Corner Buffer for curved screens."
+            ),
+            icon = Icons.Rounded.Fullscreen
+        ),
+        WhatsNewFeature(
+            badge = "NEW",
+            title = "Terminal Search, Tappable Links & Split Panes",
+            summary = "Search scrollback history, tap URLs or file paths directly in terminal output, and work in two terminal sessions side by side or stacked.",
+            stepsToFind = listOf(
+                "Press Ctrl+Shift+F or open the Terminal overflow menu and tap Find in Terminal.",
+                "Tap Split Pane in the Terminal top bar to open a second pane and drag the divider to resize."
+            ),
+            icon = Icons.Rounded.Splitscreen
+        ),
+        WhatsNewFeature(
+            badge = "NEW",
+            title = "16 Terminal Themes & Nerd Font Support",
+            summary = "Choose from 16 built-in themes, create or import/export custom palettes, render Powerline and Nerd Font icons out of the box, or import your own font files.",
+            stepsToFind = listOf(
+                "Open Settings -> Appearance to browse all 16 themes and import/export JSON or Termux palettes.",
+                "Toggle Nerd Font Icons or tap Import .ttf/.otf under Terminal Font Family."
             ),
             icon = Icons.Rounded.Palette
         ),
         WhatsNewFeature(
             badge = "NEW",
-            title = "Supporter Donations, Themes & Icons (Play Store)",
-            summary = "Play Store users can support the project with repeatable Bronze, Silver, Gold, and Diamond donations to unlock matching app themes and custom launcher icons.",
+            title = "Custom RootFS Import & Container Cloning",
+            summary = "Import your own tar.gz, tar.xz, or tar Linux rootfs archives in the Setup Wizard, or clone an existing container before trying risky upgrades.",
             stepsToFind = listOf(
-                "Open Settings -> Support the Project on Google Play builds.",
-                "Choose a tier to unlock its Material 3 color palette and matching app icon."
+                "Open the Setup Wizard and scroll to Custom RootFS Archive at the bottom of Step 1.",
+                "Open Container Settings -> Clone, Backup & Upgrade -> Clone Container to duplicate a container."
             ),
-            icon = Icons.Rounded.Favorite
+            icon = Icons.Rounded.Archive
         ),
         WhatsNewFeature(
             badge = "NEW",
-            title = "Native X11 Display Engine, Audio & New Desktops",
-            summary = "Added an embedded Native X11 display engine as the default option for desktop sessions, bringing live resizing, a visible trackpad pointer, and two-way clipboard sync with Android.",
+            title = "Service Auto-Start Profiles & initd",
+            summary = "Configure per-container startup services or custom commands to launch automatically, and install initd in the Software Center to run systemctl commands.",
             stepsToFind = listOf(
-                "Open the Desktop tab and keep Native X11 selected under Display Engine.",
-                "Start a session to see the staged startup screen and live resized desktop.",
-                "Copy and paste text directly between Android apps and Linux windows."
+                "Open Container Settings -> Network & Remote Access -> Service Auto-Start Profile.",
+                "Install initd Service Manager from a container's Software tab."
             ),
-            icon = Icons.Rounded.DesktopWindows
+            icon = Icons.Rounded.PlayArrow
         ),
         WhatsNewFeature(
             badge = "NEW",
-            title = "Desktop Audio Forwarding",
-            summary = "Linux desktop applications can now stream audio directly to your Android device speaker with a quick mute button in the top desktop toolbar.",
+            title = "Disk Space Analyzer & Cache Cleaner",
+            summary = "Inspect how storage is used inside each container and clear package manager, user, and log caches in one tap.",
             stepsToFind = listOf(
-                "Open the Desktop tab and check Audio Forwarding under Session Configuration.",
-                "Start a desktop session and play audio from any Linux app.",
-                "Tap the speaker icon in the desktop top bar to mute or unmute audio anytime."
+                "Open Container Settings -> Storage -> Disk Space Analyzer & Cache Cleaner.",
+                "Select the caches you want to clear and tap Clean."
             ),
-            icon = Icons.AutoMirrored.Rounded.VolumeUp
-        ),
-        WhatsNewFeature(
-            badge = "UPDATED",
-            title = "Faster Desktop & Container Performance",
-            summary = "Improved terminal and desktop responsiveness on supported devices by accelerating Linux execution and disabling unnecessary desktop animations.",
-            stepsToFind = listOf(
-                "Open a Terminal or Desktop session on your device.",
-                "Desktop menus, icons, and shell commands respond much faster out of the box."
-            ),
-            icon = Icons.Rounded.Speed
-        ),
-        WhatsNewFeature(
-            badge = "NEW",
-            title = "New Desktops, Scaling Presets & Trisquel 11",
-            summary = "Added LXQt, Openbox, and i3 alongside XFCE 4, Phone/Tablet/Desktop/Monitor HiDPI scaling presets, customizable toolbar shortcuts, and Trisquel 11 LTS.",
-            stepsToFind = listOf(
-                "Open the Desktop tab to switch between XFCE 4, LXQt, Openbox, and i3 or pick a layout preset.",
-                "Tap Edit in the Desktop quick-keys bar to reorder or add custom toolbar shortcuts.",
-                "Select Trisquel 11 LTS in the Setup Wizard to install a GNU FSDG-compliant environment."
-            ),
-            icon = Icons.Rounded.Tune
+            icon = Icons.Rounded.CleaningServices
         ),
         WhatsNewFeature(
             badge = "FIXED",
-            title = "PC Mode, Keyboard & Android 13 Fixes",
-            summary = "Fixed missing system library errors on Android 13, duplicate Enter input on Samsung Keyboard, PC Mode taskbar overlap when switching tabs, and physical Esc/Ctrl keys in Vim.",
+            title = "TUI Scrolling, Wizard & Stability Fixes",
+            summary = "Fixed scrolling in full-screen terminal apps like OpenCode and Neovim, selection handle clipping, wizard keyboard overlap, empty rootfs downloads, and crashes.",
             stepsToFind = listOf(
-                "Open Terminal on an external keyboard in PC Mode to use Esc and Ctrl shortcuts in Vim.",
-                "Switch tabs in PC Mode without the taskbar overlapping bottom controls."
+                "Swipe or scroll inside full-screen terminal apps to pass scroll events cleanly.",
+                "Failed Software Center packages now show error summaries and a View Logs button directly on the card."
             ),
             icon = Icons.Rounded.Keyboard
         )
