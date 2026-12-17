@@ -28,7 +28,9 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CropFree
 import androidx.compose.material.icons.rounded.FitScreen
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.KeyboardHide
 import androidx.compose.material.icons.rounded.MoreVert
@@ -39,7 +41,9 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ZoomOutMap
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -62,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.devwithzachary.completelinuxinstaller.engine.desktop.DesktopCornerBuffer
 import com.devwithzachary.completelinuxinstaller.engine.desktop.DesktopLayoutPreset
 import com.devwithzachary.completelinuxinstaller.engine.desktop.DesktopResolution
 import com.devwithzachary.completelinuxinstaller.engine.desktop.DesktopToolbarShortcut
@@ -85,15 +90,18 @@ fun DesktopTopBar(
     onChangeResolution: (DesktopResolution) -> Unit,
     onChangeUiScale: (Int) -> Unit = {},
     onChangeLayoutPreset: (DesktopLayoutPreset) -> Unit = {},
+    onChangeCornerBuffer: (DesktopCornerBuffer) -> Unit = {},
     onToggleQuickKeysRibbon: () -> Unit = {},
     onCustomizeShortcutsClick: () -> Unit = {},
     onSwitchUser: (String) -> Unit = {},
     onRestartSession: () -> Unit,
     onStopSession: () -> Unit,
+    onToggleFullscreen: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showMenu by remember { mutableStateOf(false) }
     var showResolutionDialog by remember { mutableStateOf(false) }
+    var showCornerBufferDialog by remember { mutableStateOf(false) }
     var showUserDialog by remember { mutableStateOf(false) }
 
     Surface(
@@ -150,58 +158,14 @@ fun DesktopTopBar(
                 }
 
                 IconButton(
-                    onClick = onToggleTouchMode,
+                    onClick = onToggleFullscreen,
                     modifier = Modifier.size(40.dp)
                 ) {
                     Icon(
-                        imageVector = if (state.touchMode == DesktopTouchMode.DIRECT_TOUCH) {
-                            Icons.Rounded.TouchApp
-                        } else {
-                            Icons.Rounded.Mouse
-                        },
-                        contentDescription = "Toggle Touch Mode",
+                        imageVector = Icons.Rounded.Fullscreen,
+                        contentDescription = "Enter Full Screen",
                         tint = MaterialTheme.colorScheme.onSurface
                     )
-                }
-
-                IconButton(
-                    onClick = onToggleFitToScreen,
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Icon(
-                        imageVector = if (state.isFitToScreen) {
-                            Icons.Rounded.FitScreen
-                        } else {
-                            Icons.Rounded.ZoomOutMap
-                        },
-                        contentDescription = "Toggle Fit Screen",
-                        tint = if (state.isFitToScreen) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        }
-                    )
-                }
-
-                if (state.isAudioEnabled) {
-                    IconButton(
-                        onClick = onToggleAudioMute,
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (state.isAudioMuted) {
-                                Icons.AutoMirrored.Rounded.VolumeOff
-                            } else {
-                                Icons.AutoMirrored.Rounded.VolumeUp
-                            },
-                            contentDescription = if (state.isAudioMuted) "Unmute Linux Audio" else "Mute Linux Audio",
-                            tint = if (state.isAudioMuted) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            }
-                        )
-                    }
                 }
 
                 Box {
@@ -221,11 +185,92 @@ fun DesktopTopBar(
                         onDismissRequest = { showMenu = false }
                     ) {
                         DropdownMenuItem(
+                            text = {
+                                Text(
+                                    if (state.touchMode == DesktopTouchMode.DIRECT_TOUCH) {
+                                        "Touch Mode: Direct Touch"
+                                    } else {
+                                        "Touch Mode: Trackpad"
+                                    }
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (state.touchMode == DesktopTouchMode.DIRECT_TOUCH) {
+                                        Icons.Rounded.TouchApp
+                                    } else {
+                                        Icons.Rounded.Mouse
+                                    },
+                                    contentDescription = null
+                                )
+                            },
+                            onClick = {
+                                showMenu = false
+                                onToggleTouchMode()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    if (state.isFitToScreen) "Scaling: Fit to Screen" else "Scaling: Actual Size"
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (state.isFitToScreen) {
+                                        Icons.Rounded.FitScreen
+                                    } else {
+                                        Icons.Rounded.ZoomOutMap
+                                    },
+                                    contentDescription = null
+                                )
+                            },
+                            onClick = {
+                                showMenu = false
+                                onToggleFitToScreen()
+                            }
+                        )
+                        if (state.isAudioEnabled) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(if (state.isAudioMuted) "Unmute Linux Audio" else "Mute Linux Audio")
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (state.isAudioMuted) {
+                                            Icons.AutoMirrored.Rounded.VolumeOff
+                                        } else {
+                                            Icons.AutoMirrored.Rounded.VolumeUp
+                                        },
+                                        contentDescription = null,
+                                        tint = if (state.isAudioMuted) {
+                                            MaterialTheme.colorScheme.error
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        }
+                                    )
+                                },
+                                onClick = {
+                                    showMenu = false
+                                    onToggleAudioMute()
+                                }
+                            )
+                        }
+                        HorizontalDivider()
+                        DropdownMenuItem(
                             text = { Text("Display Resolution") },
                             leadingIcon = { Icon(Icons.Rounded.AspectRatio, contentDescription = null) },
                             onClick = {
                                 showMenu = false
                                 showResolutionDialog = true
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Screen Corner Buffer (${state.cornerBuffer.shortLabel})") },
+                            leadingIcon = { Icon(Icons.Rounded.CropFree, contentDescription = null) },
+                            onClick = {
+                                showMenu = false
+                                showCornerBufferDialog = true
                             }
                         )
                         DropdownMenuItem(
@@ -508,6 +553,75 @@ fun DesktopTopBar(
                 }
             }
         }
+    }
+
+    if (showCornerBufferDialog) {
+        AlertDialog(
+            onDismissRequest = { showCornerBufferDialog = false },
+            title = { Text("Screen Corner Buffer") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DesktopCornerBuffer.entries.forEach { buffer ->
+                        val isSelected = state.cornerBuffer == buffer
+                        Surface(
+                            onClick = {
+                                onChangeCornerBuffer(buffer)
+                                showCornerBufferDialog = false
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = buffer.label,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        }
+                                    )
+                                    Text(
+                                        text = buffer.description,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                }
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = "Selected",
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showCornerBufferDialog = false }) {
+                    Text("Close")
+                }
+            }
+        )
     }
 }
 

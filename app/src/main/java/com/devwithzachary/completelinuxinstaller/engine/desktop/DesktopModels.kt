@@ -163,6 +163,19 @@ sealed class VncConnectionState {
     data class Error(val message: String) : VncConnectionState()
 }
 
+enum class DesktopCornerBuffer(
+    val label: String,
+    val shortLabel: String,
+    val fixedDp: Int,
+    val description: String
+) {
+    AUTO("Auto (Screen Corners)", "Auto", -1, "Automatically adds padding for curved screen corners and display cutouts."),
+    OFF("Off", "Off", 0, "No extra margin; desktop fills edge to edge."),
+    SMALL("Small (8dp)", "8dp", 8, "Light 8dp buffer around curved screen edges."),
+    MEDIUM("Medium (16dp)", "16dp", 16, "Balanced 16dp buffer for strongly curved screens."),
+    LARGE("Large (24dp)", "24dp", 24, "Generous 24dp buffer for deep corner curves.")
+}
+
 data class DesktopUiState(
     val activeContainerId: String? = null,
     val activeContainerName: String? = null,
@@ -190,5 +203,6 @@ data class DesktopUiState(
     val installedEnvironments: Set<DesktopEnvironment> = emptySet(),
     val layoutPreset: DesktopLayoutPreset = DesktopLayoutPreset.DESKTOP_CLASSIC,
     val toolbarShortcuts: List<DesktopToolbarShortcut> = DesktopToolbarShortcut.DEFAULT_SHORTCUTS,
-    val isQuickKeysRibbonVisible: Boolean = true
+    val isQuickKeysRibbonVisible: Boolean = true,
+    val cornerBuffer: DesktopCornerBuffer = DesktopCornerBuffer.AUTO
 )

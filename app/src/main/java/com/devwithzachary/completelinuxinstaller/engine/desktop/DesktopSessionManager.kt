@@ -45,6 +45,7 @@ class DesktopSessionManager(
         private const val KEY_LAYOUT_PRESET = "layout_preset"
         private const val KEY_TOOLBAR_SHORTCUTS = "toolbar_shortcuts"
         private const val KEY_SHOW_QUICK_KEYS_RIBBON = "show_quick_keys_ribbon"
+        private const val KEY_CORNER_BUFFER = "corner_buffer"
         const val DEFAULT_VNC_PORT = 5901
     }
 
@@ -65,6 +66,11 @@ class DesktopSessionManager(
         prefs.getString(KEY_TOOLBAR_SHORTCUTS, null)
     )
     private val savedQuickKeysRibbonVisible = prefs.getBoolean(KEY_SHOW_QUICK_KEYS_RIBBON, true)
+    private val savedCornerBuffer = try {
+        DesktopCornerBuffer.valueOf(prefs.getString(KEY_CORNER_BUFFER, DesktopCornerBuffer.AUTO.name) ?: DesktopCornerBuffer.AUTO.name)
+    } catch (_: Exception) {
+        DesktopCornerBuffer.AUTO
+    }
     private val savedTouchModeName = prefs.getString(KEY_TOUCH_MODE, DesktopTouchMode.TRACKPAD.name)
     private val initialTouchMode = try {
         DesktopTouchMode.valueOf(savedTouchModeName ?: DesktopTouchMode.TRACKPAD.name)
@@ -101,7 +107,8 @@ class DesktopSessionManager(
             desktopEnvironment = savedDesktopEnv,
             layoutPreset = savedLayoutPreset,
             toolbarShortcuts = savedToolbarShortcuts,
-            isQuickKeysRibbonVisible = savedQuickKeysRibbonVisible
+            isQuickKeysRibbonVisible = savedQuickKeysRibbonVisible,
+            cornerBuffer = savedCornerBuffer
         )
     )
     val desktopState: StateFlow<DesktopUiState> = _desktopState.asStateFlow()
@@ -496,6 +503,11 @@ class DesktopSessionManager(
     fun setQuickKeysRibbonVisible(visible: Boolean) {
         prefs.edit().putBoolean(KEY_SHOW_QUICK_KEYS_RIBBON, visible).apply()
         _desktopState.update { it.copy(isQuickKeysRibbonVisible = visible) }
+    }
+
+    fun setCornerBuffer(buffer: DesktopCornerBuffer) {
+        prefs.edit().putString(KEY_CORNER_BUFFER, buffer.name).apply()
+        _desktopState.update { it.copy(cornerBuffer = buffer) }
     }
 
     fun toggleToolbarShortcut(shortcut: DesktopToolbarShortcut) {

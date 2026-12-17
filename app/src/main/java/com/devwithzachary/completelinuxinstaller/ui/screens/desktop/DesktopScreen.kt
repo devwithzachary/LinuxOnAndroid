@@ -1,6 +1,8 @@
 package com.devwithzachary.completelinuxinstaller.ui.screens.desktop
 
 import android.content.res.Configuration
+import android.os.Build
+import android.view.RoundedCorner
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -13,9 +15,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -73,6 +77,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
@@ -82,11 +87,13 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.devwithzachary.completelinuxinstaller.engine.desktop.DesktopBackend
+import com.devwithzachary.completelinuxinstaller.engine.desktop.DesktopCornerBuffer
 import com.devwithzachary.completelinuxinstaller.engine.desktop.DesktopEnvironment
 import com.devwithzachary.completelinuxinstaller.engine.desktop.DesktopLayoutPreset
 import com.devwithzachary.completelinuxinstaller.engine.desktop.DesktopResolution
@@ -96,6 +103,7 @@ import com.devwithzachary.completelinuxinstaller.engine.desktop.DesktopTouchMode
 import com.devwithzachary.completelinuxinstaller.engine.desktop.DesktopUiState
 import com.devwithzachary.completelinuxinstaller.engine.desktop.VncKeyMapper
 import com.devwithzachary.completelinuxinstaller.model.ContainerInstance
+import com.devwithzachary.completelinuxinstaller.ui.components.FullscreenFloatingControls
 import com.devwithzachary.completelinuxinstaller.ui.designsystem.LoaHeroContainer
 import com.devwithzachary.completelinuxinstaller.ui.designsystem.LoaMonospaceChip
 import com.devwithzachary.completelinuxinstaller.ui.designsystem.LoaProgressRing
@@ -113,6 +121,8 @@ fun DesktopScreen(
     containers: List<ContainerInstance>,
     defaultContainerId: String?,
     onNavigateToWizard: () -> Unit,
+    isFullscreen: Boolean = false,
+    onToggleFullscreen: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -174,7 +184,11 @@ fun DesktopScreen(
     }
 
     BackHandler(enabled = isRunning) {
-        desktopSessionManager.stopDesktopSession()
+        if (isFullscreen) {
+            onToggleFullscreen()
+        } else {
+            desktopSessionManager.stopDesktopSession()
+        }
     }
 
     LaunchedEffect(containers, defaultContainerId) {
@@ -190,7 +204,7 @@ fun DesktopScreen(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                .background(Color.Black)
                 .onPreviewKeyEvent { keyEvent ->
                     if (keyEvent.type == KeyEventType.KeyDown) {
                         val keysym = VncKeyMapper.androidKeyCodeToKeysym(keyEvent.nativeKeyEvent.keyCode)
@@ -202,57 +216,107 @@ fun DesktopScreen(
                     false
                 }
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                DesktopTopBar(
-                    state = state,
-                    effectiveResolution = desktopSessionManager.getEffectiveResolution(state.resolution),
-                    onToggleKeyboard = {
-                        showKeyboard = !showKeyboard
-                        if (showKeyboard) {
-                            focusRequester.requestFocus()
-                            keyboardController?.show()
-                        } else {
-                            keyboardController?.hide()
-                        }
-                    },
-                    onToggleTouchMode = {
-                        val nextMode = if (state.touchMode == DesktopTouchMode.DIRECT_TOUCH) {
-                            DesktopTouchMode.TRACKPAD
-                        } else {
-                            DesktopTouchMode.DIRECT_TOUCH
-                        }
-                        desktopSessionManager.setTouchMode(nextMode)
-                    },
-                    onToggleFitToScreen = { desktopSessionManager.toggleFitToScreen() },
-                    onToggleAudioMute = { desktopSessionManager.toggleAudioMute() },
-                    onChangeResolution = { res ->
-                        desktopSessionManager.setResolution(res)
-                        if (state.backend == DesktopBackend.VNC) {
-                            desktopSessionManager.restartDesktopSession()
-                        }
-                    },
-                    onChangeUiScale = { scale ->
-                        desktopSessionManager.setUiScalePercent(scale)
-                    },
-                    onChangeLayoutPreset = { preset ->
-                        desktopSessionManager.setLayoutPreset(preset)
-                    },
-                    onToggleQuickKeysRibbon = {
-                        desktopSessionManager.setQuickKeysRibbonVisible(!state.isQuickKeysRibbonVisible)
-                    },
-                    onCustomizeShortcutsClick = { showShortcutCustomizer = true },
-                    onSwitchUser = { user -> desktopSessionManager.restartDesktopSessionWithUser(user) },
-                    onRestartSession = { desktopSessionManager.restartDesktopSession() },
-                    onStopSession = { desktopSessionManager.stopDesktopSession() }
-                )
+            Column(modifier = Modifier.fillMaxSize().imePadding()) {
+                if (!isFullscreen) {
+                    DesktopTopBar(
+                        state = state,
+                        effectiveResolution = desktopSessionManager.getEffectiveResolution(state.resolution),
+                        onToggleKeyboard = {
+                            showKeyboard = !showKeyboard
+                            if (showKeyboard) {
+                                focusRequester.requestFocus()
+                                keyboardController?.show()
+                            } else {
+                                keyboardController?.hide()
+                            }
+                        },
+                        onToggleTouchMode = {
+                            val nextMode = if (state.touchMode == DesktopTouchMode.DIRECT_TOUCH) {
+                                DesktopTouchMode.TRACKPAD
+                            } else {
+                                DesktopTouchMode.DIRECT_TOUCH
+                            }
+                            desktopSessionManager.setTouchMode(nextMode)
+                        },
+                        onToggleFitToScreen = { desktopSessionManager.toggleFitToScreen() },
+                        onToggleAudioMute = { desktopSessionManager.toggleAudioMute() },
+                        onChangeResolution = { res ->
+                            desktopSessionManager.setResolution(res)
+                            if (state.backend == DesktopBackend.VNC) {
+                                desktopSessionManager.restartDesktopSession()
+                            }
+                        },
+                        onChangeUiScale = { scale ->
+                            desktopSessionManager.setUiScalePercent(scale)
+                        },
+                        onChangeLayoutPreset = { preset ->
+                            desktopSessionManager.setLayoutPreset(preset)
+                        },
+                        onChangeCornerBuffer = { buffer ->
+                            desktopSessionManager.setCornerBuffer(buffer)
+                        },
+                        onToggleQuickKeysRibbon = {
+                            desktopSessionManager.setQuickKeysRibbonVisible(!state.isQuickKeysRibbonVisible)
+                        },
+                        onCustomizeShortcutsClick = { showShortcutCustomizer = true },
+                        onSwitchUser = { user -> desktopSessionManager.restartDesktopSessionWithUser(user) },
+                        onRestartSession = { desktopSessionManager.restartDesktopSession() },
+                        onStopSession = { desktopSessionManager.stopDesktopSession() },
+                        onToggleFullscreen = onToggleFullscreen
+                    )
+                }
 
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .onSizeChanged { size ->
-                            desktopSessionManager.updateAvailableScreenSpace(size.width, size.height)
-                        }
+                val rootInsets = LocalView.current.rootWindowInsets
+                val cornerBufferPx = remember(
+                    state.cornerBuffer,
+                    isFullscreen,
+                    state.isQuickKeysRibbonVisible,
+                    density.density,
+                    rootInsets
                 ) {
+                    val topLeftR = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        rootInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius ?: 0
+                    } else 0
+                    val topRightR = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        rootInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_RIGHT)?.radius ?: 0
+                    } else 0
+                    val bottomLeftR = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        rootInsets?.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_LEFT)?.radius ?: 0
+                    } else 0
+                    val bottomRightR = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        rootInsets?.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_RIGHT)?.radius ?: 0
+                    } else 0
+                    val cutout = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) rootInsets?.displayCutout else null
+                    computeDesktopCornerBufferPx(
+                        mode = state.cornerBuffer,
+                        isFullscreen = isFullscreen,
+                        isQuickKeysVisible = state.isQuickKeysRibbonVisible,
+                        density = density.density,
+                        topLeftRadiusPx = topLeftR,
+                        topRightRadiusPx = topRightR,
+                        bottomLeftRadiusPx = bottomLeftR,
+                        bottomRightRadiusPx = bottomRightR,
+                        cutoutLeftPx = cutout?.safeInsetLeft ?: 0,
+                        cutoutTopPx = cutout?.safeInsetTop ?: 0,
+                        cutoutRightPx = cutout?.safeInsetRight ?: 0,
+                        cutoutBottomPx = cutout?.safeInsetBottom ?: 0
+                    )
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(
+                                start = with(density) { cornerBufferPx.left.toDp() },
+                                top = with(density) { cornerBufferPx.top.toDp() },
+                                end = with(density) { cornerBufferPx.right.toDp() },
+                                bottom = with(density) { cornerBufferPx.bottom.toDp() }
+                            )
+                            .onSizeChanged { size ->
+                                desktopSessionManager.updateAvailableScreenSpace(size.width, size.height)
+                            }
+                    ) {
                     if (state.backend == DesktopBackend.NATIVE_X11) {
                         NativeX11CanvasView(
                             x11Server = x11Server,
@@ -308,6 +372,44 @@ fun DesktopScreen(
                                 }
                             }
                         }
+                    }
+
+                    if (isFullscreen && state.sessionStatus == DesktopStatus.RUNNING) {
+                        FullscreenFloatingControls(
+                            isQuickKeysVisible = state.isQuickKeysRibbonVisible,
+                            onToggleQuickKeys = {
+                                desktopSessionManager.setQuickKeysRibbonVisible(!state.isQuickKeysRibbonVisible)
+                            },
+                            onToggleKeyboard = {
+                                showKeyboard = !showKeyboard
+                                if (showKeyboard) {
+                                    focusRequester.requestFocus()
+                                    keyboardController?.show()
+                                } else {
+                                    keyboardController?.hide()
+                                }
+                            },
+                            extraActionIcon = if (state.touchMode == DesktopTouchMode.DIRECT_TOUCH) {
+                                Icons.Rounded.TouchApp
+                            } else {
+                                Icons.Rounded.Mouse
+                            },
+                            extraActionContentDescription = "Toggle Touch Mode",
+                            onExtraAction = {
+                                val nextMode = if (state.touchMode == DesktopTouchMode.DIRECT_TOUCH) {
+                                    DesktopTouchMode.TRACKPAD
+                                } else {
+                                    DesktopTouchMode.DIRECT_TOUCH
+                                }
+                                desktopSessionManager.setTouchMode(nextMode)
+                            },
+                            onExitFullscreen = onToggleFullscreen,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .displayCutoutPadding()
+                                .padding(8.dp)
+                        )
+                    }
                     }
                 }
 
@@ -474,6 +576,7 @@ fun DesktopScreen(
                         onLayoutPresetChange = { preset -> desktopSessionManager.setLayoutPreset(preset) },
                         onResolutionChange = { res -> desktopSessionManager.setResolution(res) },
                         onUiScaleChange = { scale -> desktopSessionManager.setUiScalePercent(scale) },
+                        onCornerBufferChange = { buffer -> desktopSessionManager.setCornerBuffer(buffer) },
                         onTouchModeChange = { mode -> desktopSessionManager.setTouchMode(mode) },
                         onAudioEnabledChange = { enabled -> desktopSessionManager.setAudioEnabled(enabled) },
                         onSelectUser = { user -> desktopSessionManager.setSelectedUser(user) },
@@ -758,6 +861,7 @@ private fun DesktopLauncherSection(
     onLayoutPresetChange: (DesktopLayoutPreset) -> Unit = {},
     onResolutionChange: (DesktopResolution) -> Unit,
     onUiScaleChange: (Int) -> Unit = {},
+    onCornerBufferChange: (DesktopCornerBuffer) -> Unit = {},
     onTouchModeChange: (DesktopTouchMode) -> Unit = {},
     onAudioEnabledChange: (Boolean) -> Unit = {},
     onSelectUser: (String) -> Unit = {},
@@ -1185,6 +1289,59 @@ private fun DesktopLauncherSection(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+
+                // Screen Corner Buffer (curved screens & cutouts)
+                item { shape ->
+                    Surface(
+                        shape = shape,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Screen Corner Buffer",
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                                LoaMonospaceChip(text = state.cornerBuffer.shortLabel)
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                DesktopCornerBuffer.entries.forEach { buffer ->
+                                    FilterChip(
+                                        selected = state.cornerBuffer == buffer,
+                                        onClick = { onCornerBufferChange(buffer) },
+                                        label = {
+                                            Text(
+                                                text = buffer.shortLabel,
+                                                style = LoaMonoTextStyle,
+                                                maxLines = 1
+                                            )
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = state.cornerBuffer.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }

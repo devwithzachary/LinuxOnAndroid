@@ -203,4 +203,21 @@ class TerminalHardwareKeyHandlerTest {
             resolveKey(keyCode = KeyEvent.KEYCODE_A, baseUnicodeChar = 'a'.code)
         )
     }
+
+    @Test
+    fun `ctrl alt f passes through to global fullscreen shortcut while f11 sends sequence`() {
+        assertEquals(
+            TerminalHardwareKeyAction.PassThrough,
+            resolveKey(
+                keyCode = KeyEvent.KEYCODE_F,
+                isCtrlPressed = true,
+                isAltPressed = true,
+                baseUnicodeChar = 'f'.code
+            )
+        )
+        assertEquals(
+            TerminalHardwareKeyAction.SendSequence("\u001B[23~"),
+            resolveKey(keyCode = KeyEvent.KEYCODE_F11)
+        )
+    }
 }

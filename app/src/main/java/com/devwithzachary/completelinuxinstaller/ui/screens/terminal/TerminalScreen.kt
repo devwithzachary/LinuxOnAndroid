@@ -1,6 +1,7 @@
 package com.devwithzachary.completelinuxinstaller.ui.screens.terminal
 
 import android.app.Activity
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -27,9 +29,11 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.KeyboardHide
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.StopCircle
@@ -78,6 +82,7 @@ import com.devwithzachary.completelinuxinstaller.engine.TerminalBridge
 import com.devwithzachary.completelinuxinstaller.model.ContainerInstance
 import com.devwithzachary.completelinuxinstaller.ui.components.EditHotkeysDialog
 import com.devwithzachary.completelinuxinstaller.ui.components.ExtraKeysRow
+import com.devwithzachary.completelinuxinstaller.ui.components.FullscreenFloatingControls
 import com.devwithzachary.completelinuxinstaller.ui.designsystem.LoaBottomSheet
 import com.devwithzachary.completelinuxinstaller.ui.designsystem.LoaSegmentedGroup
 import com.devwithzachary.completelinuxinstaller.ui.theme.LoaMonoTextStyle
@@ -101,7 +106,9 @@ fun TerminalScreen(
     defaultLoginUser: String = "root",
     fontSizeSp: Int = 13,
     fontFamilyName: String = TerminalFonts.DEFAULT_FONT,
-    isKeepScreenOnEnabled: Boolean = true
+    isKeepScreenOnEnabled: Boolean = true,
+    isFullscreen: Boolean = false,
+    onToggleFullscreen: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -158,6 +165,7 @@ fun TerminalScreen(
     var showEditHotkeysDialog by remember { mutableStateOf(false) }
     var showNewTabDialog by remember { mutableStateOf(false) }
     var showStopConfirmDialog by remember { mutableStateOf(false) }
+    var showTerminalMenu by remember { mutableStateOf(false) }
     var sessionToRename by remember { mutableStateOf<Pair<String, String>?>(null) }
     val isHardwareKeyboard = isHardwareKeyboardConnected()
     var showExtraKeysOverride by remember { mutableStateOf<Boolean?>(null) }
@@ -174,13 +182,18 @@ fun TerminalScreen(
         focusRequester.requestFocus()
     }
 
+    BackHandler(enabled = isFullscreen) {
+        onToggleFullscreen()
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface)
             .imePadding()
     ) {
-        // Terminal Top Action Bar
+        if (!isFullscreen) {
+            // Terminal Top Action Bar
         Surface(
             modifier = Modifier.fillMaxWidth(),
             color = headerColor,
@@ -233,57 +246,6 @@ fun TerminalScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             IconButton(
-                                onClick = { showExtraKeysOverride = !showExtraKeys },
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .handHover()
-                            ) {
-                                Icon(
-                                    imageVector = if (showExtraKeys) Icons.Rounded.KeyboardHide else Icons.Rounded.KeyboardArrowUp,
-                                    contentDescription = if (showExtraKeys) "Hide On-screen Keys" else "Show On-screen Keys",
-                                    tint = if (showExtraKeys) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-
-                            IconButton(
-                                onClick = {
-                                    val clipText = clipboardManager.getText()?.text
-                                    if (!clipText.isNullOrEmpty()) {
-                                        terminalBridge.pasteText(clipText)
-                                    }
-                                },
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .handHover()
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.ContentPaste,
-                                    contentDescription = "Paste Clipboard",
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-
-                            IconButton(
-                                onClick = { showEditHotkeysDialog = true },
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .handHover()
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Tune,
-                                    contentDescription = "Edit Hotkeys",
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-
-                            IconButton(
                                 onClick = {
                                     focusRequester.requestFocus()
                                     keyboardController?.show()
@@ -300,33 +262,105 @@ fun TerminalScreen(
                                 )
                             }
 
-                            if (isRunning) {
+                            IconButton(
+                                onClick = onToggleFullscreen,
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .handHover()
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Fullscreen,
+                                    contentDescription = "Enter Full Screen",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+
+                            Box {
                                 IconButton(
-                                    onClick = { showStopConfirmDialog = true },
+                                    onClick = { showTerminalMenu = true },
                                     modifier = Modifier
                                         .size(36.dp)
                                         .handHover()
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Stop,
-                                        contentDescription = "Stop Terminal",
-                                        tint = MaterialTheme.colorScheme.error,
+                                        imageVector = Icons.Rounded.MoreVert,
+                                        contentDescription = "Terminal Options",
+                                        tint = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
-                            } else {
-                                IconButton(
-                                    onClick = onStartSession,
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .handHover()
+
+                                DropdownMenu(
+                                    expanded = showTerminalMenu,
+                                    onDismissRequest = { showTerminalMenu = false }
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.PlayArrow,
-                                        contentDescription = "Start Terminal",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
+                                    DropdownMenuItem(
+                                        text = { Text("Paste Clipboard") },
+                                        leadingIcon = { Icon(Icons.Rounded.ContentPaste, contentDescription = null) },
+                                        onClick = {
+                                            showTerminalMenu = false
+                                            val clipText = clipboardManager.getText()?.text
+                                            if (!clipText.isNullOrEmpty()) {
+                                                terminalBridge.pasteText(clipText)
+                                            }
+                                        }
                                     )
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(if (showExtraKeys) "Hide On-screen Keys" else "Show On-screen Keys")
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = if (showExtraKeys) Icons.Rounded.KeyboardHide else Icons.Rounded.KeyboardArrowUp,
+                                                contentDescription = null
+                                            )
+                                        },
+                                        onClick = {
+                                            showTerminalMenu = false
+                                            showExtraKeysOverride = !showExtraKeys
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Edit Hotkeys") },
+                                        leadingIcon = { Icon(Icons.Rounded.Tune, contentDescription = null) },
+                                        onClick = {
+                                            showTerminalMenu = false
+                                            showEditHotkeysDialog = true
+                                        }
+                                    )
+                                    HorizontalDivider()
+                                    if (isRunning) {
+                                        DropdownMenuItem(
+                                            text = { Text("Stop Terminal", color = MaterialTheme.colorScheme.error) },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Stop,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.error
+                                                )
+                                            },
+                                            onClick = {
+                                                showTerminalMenu = false
+                                                showStopConfirmDialog = true
+                                            }
+                                        )
+                                    } else {
+                                        DropdownMenuItem(
+                                            text = { Text("Start Terminal", color = MaterialTheme.colorScheme.primary) },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.PlayArrow,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary
+                                                )
+                                            },
+                                            onClick = {
+                                                showTerminalMenu = false
+                                                onStartSession()
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -517,27 +551,53 @@ fun TerminalScreen(
                 }
             }
         }
+        }
 
         // Full Interactive Direct-Typing Terminal Window
-        FullTerminalView(
-            terminalBridge = terminalBridge,
-            activeSessionId = activeSessionId,
-            refreshTrigger = refreshTrigger,
-            focusRequester = focusRequester,
-            onTapTerminal = {
-                focusRequester.requestFocus()
-                keyboardController?.show()
-            },
-            isCtrlActive = isCtrlActive,
-            isAltActive = isAltActive,
-            onConsumeModifiers = {
-                isCtrlActive = false
-                isAltActive = false
-            },
-            modifier = Modifier.weight(1f),
-            fontSizeSp = fontSizeSp,
-            fontFamilyName = fontFamilyName
-        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .background(terminalBridge.emulator.theme.defaultBg)
+        ) {
+            FullTerminalView(
+                terminalBridge = terminalBridge,
+                activeSessionId = activeSessionId,
+                refreshTrigger = refreshTrigger,
+                focusRequester = focusRequester,
+                onTapTerminal = {
+                    focusRequester.requestFocus()
+                    keyboardController?.show()
+                },
+                isCtrlActive = isCtrlActive,
+                isAltActive = isAltActive,
+                onConsumeModifiers = {
+                    isCtrlActive = false
+                    isAltActive = false
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (isFullscreen) Modifier.displayCutoutPadding() else Modifier),
+                fontSizeSp = fontSizeSp,
+                fontFamilyName = fontFamilyName
+            )
+
+            if (isFullscreen) {
+                FullscreenFloatingControls(
+                    isQuickKeysVisible = showExtraKeys,
+                    onToggleQuickKeys = { showExtraKeysOverride = !showExtraKeys },
+                    onToggleKeyboard = {
+                        focusRequester.requestFocus()
+                        keyboardController?.show()
+                    },
+                    onExitFullscreen = onToggleFullscreen,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .displayCutoutPadding()
+                        .padding(8.dp)
+                )
+            }
+        }
 
         // Touch Navigation & Quick Command Keys Ribbon (Positioned directly above keyboard)
         if (showExtraKeys) {

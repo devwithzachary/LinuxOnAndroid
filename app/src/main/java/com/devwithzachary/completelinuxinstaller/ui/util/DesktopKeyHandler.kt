@@ -16,6 +16,7 @@ object DesktopKeyHandler {
         onCloseTerminalTab: () -> Unit = {},
         onNextTerminalTab: () -> Unit = {},
         onPrevTerminalTab: () -> Unit = {},
+        onToggleFullscreen: () -> Unit = {},
         currentScreen: AppScreen
     ): Boolean {
         if (event.type != KeyEventType.KeyDown) return false
@@ -33,6 +34,14 @@ object DesktopKeyHandler {
         // Universal shortcut: Ctrl+Alt+D -> Open Desktop from any screen
         if (isCtrl && isAlt && event.key == Key.D) {
             onNavigate(AppScreen.DESKTOP)
+            return true
+        }
+
+        // Ctrl+Alt+F -> Toggle Full-Screen Mode on Terminal or Desktop
+        if (isCtrl && isAlt && event.key == Key.F &&
+            (currentScreen == AppScreen.TERMINAL || currentScreen == AppScreen.DESKTOP)
+        ) {
+            onToggleFullscreen()
             return true
         }
 

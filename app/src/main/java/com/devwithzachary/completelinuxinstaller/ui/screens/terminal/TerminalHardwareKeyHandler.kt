@@ -167,7 +167,7 @@ object TerminalHardwareKeyHandler {
         isMetaPressed: Boolean
     ): Boolean {
         val isCtrlOrMeta = isCtrlPressed || isMetaPressed
-        if (isCtrlOrMeta && isAltPressed && (keyCode == KeyEvent.KEYCODE_T || keyCode == KeyEvent.KEYCODE_D)) {
+        if (isCtrlOrMeta && isAltPressed && (keyCode == KeyEvent.KEYCODE_T || keyCode == KeyEvent.KEYCODE_D || keyCode == KeyEvent.KEYCODE_F)) {
             return true
         }
         if (isAltPressed && !isCtrlOrMeta && keyCode in listOf(

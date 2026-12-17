@@ -1,7 +1,11 @@
 package com.devwithzachary.completelinuxinstaller.ui
 
+import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.Home
@@ -36,6 +40,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.devwithzachary.completelinuxinstaller.ui.util.DesktopKeyHandler
@@ -134,6 +139,37 @@ fun MainAppContent(viewModel: MainViewModel) {
         val isTerminal = currentScreen == AppScreen.TERMINAL
         val isDesktop = currentScreen == AppScreen.DESKTOP
         val isFullscreenScreen = currentScreen == AppScreen.WIZARD || currentScreen == AppScreen.WELCOME || currentScreen == AppScreen.WHATS_NEW || currentScreen == AppScreen.DONATE
+        var isTerminalFullscreen by rememberSaveable { mutableStateOf(false) }
+        var isDesktopFullscreen by rememberSaveable { mutableStateOf(false) }
+
+        LaunchedEffect(isDesktopRunning) {
+            if (!isDesktopRunning) {
+                isDesktopFullscreen = false
+            }
+        }
+
+        val isImmersiveFullscreen = (isTerminal && isTerminalFullscreen) || (isDesktop && isDesktopRunning && isDesktopFullscreen)
+        val hideAppNavigation = isFullscreenScreen || isImmersiveFullscreen
+
+        val view = LocalView.current
+        val window = remember(view) { (view.context as? Activity)?.window }
+        val insetsController = remember(window, view) {
+            window?.let { WindowCompat.getInsetsController(it, view) }
+        }
+        DisposableEffect(insetsController, isImmersiveFullscreen) {
+            if (insetsController != null) {
+                if (isImmersiveFullscreen) {
+                    insetsController.systemBarsBehavior =
+                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    insetsController.hide(WindowInsetsCompat.Type.systemBars())
+                } else {
+                    insetsController.show(WindowInsetsCompat.Type.systemBars())
+                }
+            }
+            onDispose {
+                insetsController?.show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
 
         Box(
             modifier = Modifier
@@ -162,6 +198,13 @@ fun MainAppContent(viewModel: MainViewModel) {
                         onPrevTerminalTab = {
                             viewModel.prevTab()
                         },
+                        onToggleFullscreen = {
+                            if (currentScreen == AppScreen.TERMINAL) {
+                                isTerminalFullscreen = !isTerminalFullscreen
+                            } else if (currentScreen == AppScreen.DESKTOP && isDesktopRunning) {
+                                isDesktopFullscreen = !isDesktopFullscreen
+                            }
+                        },
                         currentScreen = currentScreen
                     )
                 }
@@ -174,8 +217,10 @@ fun MainAppContent(viewModel: MainViewModel) {
             val systemBottomPx = bottomSystemInsets.getBottom(density)
             val isDockedImeVisible = isDockedImeActive(imeBottomPx, systemBottomPx)
             Scaffold(
-                containerColor = if (isDesktop && isDesktopRunning) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.background,
-                contentWindowInsets = if (isTerminal || (isDesktop && isDesktopRunning)) {
+                containerColor = if (isDesktop && isDesktopRunning) Color.Black else MaterialTheme.colorScheme.background,
+                contentWindowInsets = if (isImmersiveFullscreen) {
+                    WindowInsets(0, 0, 0, 0)
+                } else if (isTerminal || (isDesktop && isDesktopRunning)) {
                     if (isDockedImeVisible) WindowInsets(0, 0, 0, 0)
                     else bottomSystemInsets
                 } else {
@@ -184,7 +229,7 @@ fun MainAppContent(viewModel: MainViewModel) {
                     )
                 },
                 bottomBar = {
-                    if (windowSizeClass.isCompact && (isInstalled || splashDismissed) && !isFullscreenScreen &&
+                    if (windowSizeClass.isCompact && (isInstalled || splashDismissed) && !hideAppNavigation &&
                         !((currentScreen == AppScreen.TERMINAL || (currentScreen == AppScreen.DESKTOP && isDesktopRunning)) && isDockedImeVisible)) {
                         NavigationBar {
                             NavigationBarItem(
@@ -252,7 +297,7 @@ fun MainAppContent(viewModel: MainViewModel) {
                         .padding(bottom = innerPadding.calculateBottomPadding())
                         .consumeWindowInsets(PaddingValues(bottom = innerPadding.calculateBottomPadding()))
                 ) {
-                    if (windowSizeClass.isMediumOrExpanded && (isInstalled || splashDismissed) && !isFullscreenScreen) {
+                    if (windowSizeClass.isMediumOrExpanded && (isInstalled || splashDismissed) && !hideAppNavigation) {
                         NavigationRail(
                             modifier = Modifier
                                 .fillMaxHeight()
@@ -358,7 +403,7 @@ fun MainAppContent(viewModel: MainViewModel) {
                             .fillMaxHeight()
                             .padding(top = topContentPadding)
                             .consumeWindowInsets(PaddingValues(top = topContentPadding)),
-                        color = if (isDesktop && isDesktopRunning) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.background
+                        color = if (isDesktop && isDesktopRunning) Color.Black else MaterialTheme.colorScheme.background
                     ) {
                         when (currentScreen) {
                     AppScreen.SPLASH -> {
@@ -596,7 +641,9 @@ fun MainAppContent(viewModel: MainViewModel) {
                             defaultLoginUser = defaultUser,
                             fontSizeSp = fontSize,
                             fontFamilyName = fontFamily,
-                            isKeepScreenOnEnabled = isKeepScreenOnEnabled
+                            isKeepScreenOnEnabled = isKeepScreenOnEnabled,
+                            isFullscreen = isTerminalFullscreen,
+                            onToggleFullscreen = { isTerminalFullscreen = !isTerminalFullscreen }
                         )
                     }
 
@@ -605,7 +652,9 @@ fun MainAppContent(viewModel: MainViewModel) {
                             desktopSessionManager = viewModel.desktopSessionManager,
                             containers = dashboardState.containers,
                             defaultContainerId = dashboardState.defaultContainerId,
-                            onNavigateToWizard = { currentScreen = AppScreen.WIZARD }
+                            onNavigateToWizard = { currentScreen = AppScreen.WIZARD },
+                            isFullscreen = isDesktopFullscreen,
+                            onToggleFullscreen = { isDesktopFullscreen = !isDesktopFullscreen }
                         )
                     }
 
