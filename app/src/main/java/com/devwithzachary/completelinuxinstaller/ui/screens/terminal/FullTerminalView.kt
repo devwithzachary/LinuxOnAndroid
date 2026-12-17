@@ -76,6 +76,7 @@ fun FullTerminalView(
     onConsumeModifiers: () -> Unit = {},
     fontSizeSp: Int = 13,
     fontFamilyName: String = TerminalFonts.DEFAULT_FONT,
+    nerdFontFallbackEnabled: Boolean = true,
     searchMatches: List<TerminalSearchMatch> = emptyList(),
     activeSearchMatchIndex: Int = -1,
     onOpenSearch: () -> Unit = {},
@@ -127,6 +128,12 @@ fun FullTerminalView(
     }
     val boldTypeface = remember(fontFamilyName, context) {
         TerminalFonts.getTypeface(context, fontFamilyName, bold = true)
+    }
+    val nerdSymbolsTypeface = remember(context, nerdFontFallbackEnabled) {
+        if (nerdFontFallbackEnabled) TerminalFonts.getNerdSymbolsTypeface(context) else null
+    }
+    val primaryGlyphSupport = remember(selectedTypeface, boldTypeface) {
+        HashMap<Int, Boolean>()
     }
 
     val paint = remember(fontSizePx, selectedTypeface) {
@@ -700,11 +707,43 @@ fun FullTerminalView(
                         paint.isFakeBoldText = false
                         paint.isUnderlineText = cell.underline || isLinkCell
 
-                        if (cell.ch != ' ') {
+                        if (!cell.isBlankSpace()) {
                             val charStr =
-                                if (fontFamilyName == "CyberGlyphs") com.devwithzachary.completelinuxinstaller.theme.CyberGlyphs.transformChar(cell.ch) else cell.ch.toString()
-                            if (!isMono) {
-                                val chCode = cell.ch.code
+                                if (fontFamilyName == TerminalFonts.CYBER_GLYPHS && cell.codePoint <= 0xFFFF) {
+                                    com.devwithzachary.completelinuxinstaller.theme.CyberGlyphs.transformChar(cell.ch)
+                                } else {
+                                    cell.displayText()
+                                }
+
+                            val useNerdFallback = nerdFontFallbackEnabled &&
+                                nerdSymbolsTypeface != null &&
+                                TerminalFonts.isNerdFontCodePoint(cell.codePoint) &&
+                                !primaryGlyphSupport.getOrPut((cell.codePoint shl 1) or (if (cell.bold) 1 else 0)) {
+                                    paint.hasGlyph(charStr)
+                                }
+
+                            if (useNerdFallback) {
+                                paint.typeface = nerdSymbolsTypeface
+                                val glyphW = paint.measureText(charStr)
+                                if (glyphW > charWidth * 1.05f && glyphW > 0f) {
+                                    paint.textScaleX = charWidth / glyphW
+                                    nativeCanvas.drawText(
+                                        charStr,
+                                        cellX,
+                                        rowY + baselineOffset,
+                                        paint
+                                    )
+                                    paint.textScaleX = 1f
+                                } else {
+                                    nativeCanvas.drawText(
+                                        charStr,
+                                        cellX,
+                                        rowY + baselineOffset,
+                                        paint
+                                    )
+                                }
+                            } else if (!isMono) {
+                                val chCode = cell.codePoint
                                 val charW = if (asciiCharWidths != null && chCode in 32..126) {
                                     if (cell.bold) asciiCharWidths[chCode + 128] else asciiCharWidths[chCode]
                                 } else {

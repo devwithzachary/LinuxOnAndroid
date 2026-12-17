@@ -57,6 +57,18 @@ class TerminalBridge(private val pRootEngine: PRootEngine? = null) {
 
     val fallbackEmulator = TerminalEmulator(cols = 80, rows = 24)
 
+    private var currentTheme: com.devwithzachary.completelinuxinstaller.theme.TerminalTheme =
+        com.devwithzachary.completelinuxinstaller.theme.TerminalTheme.DEFAULT
+
+    fun applyTheme(theme: com.devwithzachary.completelinuxinstaller.theme.TerminalTheme) {
+        currentTheme = theme
+        fallbackEmulator.applyTheme(theme)
+        for (session in _sessions.value) {
+            session.emulator.applyTheme(theme)
+            session.triggerRefresh()
+        }
+    }
+
     val emulator: TerminalEmulator
         get() = getActiveSession()?.emulator ?: fallbackEmulator
 
@@ -109,6 +121,7 @@ class TerminalBridge(private val pRootEngine: PRootEngine? = null) {
             containerName = containerName,
             loginUser = loginUser
         )
+        session.emulator.applyTheme(currentTheme)
         session.updateTerminalSize(lastCols, lastRows)
 
         val updated = _sessions.value + session
@@ -126,7 +139,8 @@ class TerminalBridge(private val pRootEngine: PRootEngine? = null) {
         val session = _sessions.value.find { it.id == sessionId }
         if (session != null) {
             _activeSessionId.value = sessionId
-            session.updateTerminalSize(lastCols, lastRows)
+            session.emulator.applyTheme(currentTheme)
+        session.updateTerminalSize(lastCols, lastRows)
             session.triggerRefresh()
         }
     }

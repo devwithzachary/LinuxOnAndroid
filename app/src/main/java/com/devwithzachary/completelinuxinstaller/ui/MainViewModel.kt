@@ -42,7 +42,10 @@ import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import com.devwithzachary.completelinuxinstaller.theme.TerminalTheme
+import com.devwithzachary.completelinuxinstaller.theme.TerminalThemeCodec
 import java.io.File
+import java.io.InputStream
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -263,6 +266,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _upgradeState = MutableStateFlow<UpgradeState>(UpgradeState.Idle)
     val upgradeState: StateFlow<UpgradeState> = _upgradeState.asStateFlow()
 
+    private val _customThemes = MutableStateFlow(loadCustomThemes())
+    val customThemes: StateFlow<List<TerminalTheme>> = _customThemes.asStateFlow()
+
     private val _terminalTheme = MutableStateFlow(loadTerminalTheme())
     val terminalTheme: StateFlow<TerminalTheme> = _terminalTheme.asStateFlow()
 
@@ -271,6 +277,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _terminalFontFamily = MutableStateFlow(loadTerminalFontFamily())
     val terminalFontFamily: StateFlow<String> = _terminalFontFamily.asStateFlow()
+
+    private val _nerdFontFallbackEnabled = MutableStateFlow(loadNerdFontFallbackEnabled())
+    val nerdFontFallbackEnabled: StateFlow<Boolean> = _nerdFontFallbackEnabled.asStateFlow()
+
+    private val _customFonts = MutableStateFlow(TerminalFonts.listCustomFonts(application))
+    val customFonts: StateFlow<List<TerminalFonts.CustomFontEntry>> = _customFonts.asStateFlow()
 
     private val _appThemeMode = MutableStateFlow(loadAppThemeMode())
     val appThemeMode: StateFlow<AppThemeMode> = _appThemeMode.asStateFlow()
@@ -476,6 +488,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _terminalFontFamily.value = normalized
     }
 
+    private fun loadNerdFontFallbackEnabled(): Boolean {
+        return prefs.getBoolean("terminal_nerd_font_fallback", true)
+    }
+
+    fun setNerdFontFallbackEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("terminal_nerd_font_fallback", enabled).apply()
+        _nerdFontFallbackEnabled.value = enabled
+    }
+
+    fun importCustomFont(fileName: String, inputStream: InputStream): Result<TerminalFonts.CustomFontEntry> {
+        val result = TerminalFonts.importCustomFont(getApplication(), fileName, inputStream)
+        result.onSuccess { entry ->
+            _customFonts.value = TerminalFonts.listCustomFonts(getApplication())
+            setTerminalFontFamily(entry.id)
+        }
+        return result
+    }
+
+    fun deleteCustomFont(fontId: String) {
+        TerminalFonts.deleteCustomFont(getApplication(), fontId)
+        _customFonts.value = TerminalFonts.listCustomFonts(getApplication())
+        if (_terminalFontFamily.value == fontId) {
+            setTerminalFontFamily(TerminalFonts.DEFAULT_FONT)
+        }
+    }
+
     private fun loadAppThemeMode(): AppThemeMode {
         return AppThemeMode.fromStorageKey(prefs.getString("app_theme_mode", AppThemeMode.SYSTEM.storageKey))
     }
@@ -642,18 +680,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         startSystemMonitorLoop()
     }
 
+    private fun loadCustomThemes(): List<TerminalTheme> {
+        val savedJson = prefs.getString("custom_themes_json", null)
+        if (!savedJson.isNullOrBlank()) {
+            return TerminalThemeCodec.deserializeList(savedJson)
+        }
+        // Migrate legacy single custom theme if it was previously saved
+        if (prefs.contains("custom_fg") || prefs.contains("custom_bg") || prefs.contains("custom_ansi")) {
+            val legacy = loadLegacyCustomTheme()
+            persistCustomThemes(listOf(legacy))
+            return listOf(legacy)
+        }
+        return emptyList()
+    }
+
+    private fun persistCustomThemes(list: List<TerminalTheme>) {
+        prefs.edit()
+            .putString("custom_themes_json", TerminalThemeCodec.serializeList(list))
+            .apply()
+    }
+
     private fun loadTerminalTheme(): TerminalTheme {
         val themeId = prefs.getString("theme_id", TerminalTheme.DEFAULT.id) ?: TerminalTheme.DEFAULT.id
-        if (themeId == "custom") {
-            return loadCustomTheme()
-        }
-        val theme = TerminalTheme.getById(themeId)
-        terminalBridge.emulator.applyTheme(theme)
+        val theme = (_customThemes.value.firstOrNull { it.id == themeId }
+            ?: if (themeId == "custom") _customThemes.value.firstOrNull() else null)
+            ?: TerminalTheme.getById(themeId)
+        terminalBridge.applyTheme(theme)
         return theme
     }
 
-    private fun loadCustomTheme(): TerminalTheme {
-        val defaultCustom = TerminalTheme.DEFAULT.copy(id = "custom", name = "Custom")
+    private fun loadLegacyCustomTheme(): TerminalTheme {
+        val defaultCustom = TerminalTheme.DEFAULT.copy(id = "custom", name = "Custom", isCustom = true)
         val fgHex = prefs.getString("custom_fg", TerminalTheme.colorToHex(defaultCustom.defaultFg)) ?: ""
         val bgHex = prefs.getString("custom_bg", TerminalTheme.colorToHex(defaultCustom.defaultBg)) ?: ""
         val cursorHex = prefs.getString("custom_cursor", TerminalTheme.colorToHex(defaultCustom.cursorColor)) ?: ""
@@ -674,27 +731,97 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } else defaultCustom.ansiColors
         } else defaultCustom.ansiColors
 
-        val customTheme = TerminalTheme(
+        return TerminalTheme(
             id = "custom",
             name = "Custom",
             defaultFg = fg,
             defaultBg = bg,
             cursorColor = cursor,
             selectionColor = sel,
-            ansiColors = ansiList
+            ansiColors = ansiList,
+            isCustom = true
         )
-        terminalBridge.emulator.applyTheme(customTheme)
-        return customTheme
     }
 
     fun setTerminalTheme(themeId: String) {
-        prefs.edit().putString("theme_id", themeId).apply()
-        val theme = if (themeId == "custom") loadCustomTheme() else {
-            val t = TerminalTheme.getById(themeId)
-            terminalBridge.emulator.applyTheme(t)
-            t
-        }
+        val theme = _customThemes.value.firstOrNull { it.id == themeId }
+            ?: TerminalTheme.getById(themeId)
+        prefs.edit().putString("theme_id", theme.id).apply()
+        terminalBridge.applyTheme(theme)
         _terminalTheme.value = theme
+    }
+
+    fun saveCustomTheme(
+        themeId: String?,
+        name: String,
+        fg: Color,
+        bg: Color,
+        cursorColor: Color,
+        selectionColor: Color,
+        ansiColors: List<Color>
+    ): TerminalTheme {
+        val cleanName = name.trim().ifEmpty { "Custom Theme" }
+        val normalizedId = if (!themeId.isNullOrBlank() && _customThemes.value.any { it.id == themeId }) {
+            themeId
+        } else {
+            "custom_${UUID.randomUUID().toString().take(8)}"
+        }
+
+        val savedTheme = TerminalTheme(
+            id = normalizedId,
+            name = cleanName,
+            defaultFg = fg,
+            defaultBg = bg,
+            cursorColor = cursorColor,
+            selectionColor = selectionColor,
+            ansiColors = ansiColors.take(16),
+            isCustom = true
+        )
+
+        val existingIdx = _customThemes.value.indexOfFirst { it.id == normalizedId }
+        val updatedList = if (existingIdx >= 0) {
+            _customThemes.value.toMutableList().apply { set(existingIdx, savedTheme) }
+        } else {
+            _customThemes.value + savedTheme
+        }
+
+        _customThemes.value = updatedList
+        persistCustomThemes(updatedList)
+        prefs.edit().putString("theme_id", savedTheme.id).apply()
+        terminalBridge.applyTheme(savedTheme)
+        _terminalTheme.value = savedTheme
+        return savedTheme
+    }
+
+    fun deleteCustomTheme(themeId: String) {
+        val updated = _customThemes.value.filterNot { it.id == themeId }
+        _customThemes.value = updated
+        persistCustomThemes(updated)
+        if (_terminalTheme.value.id == themeId) {
+            setTerminalTheme(TerminalTheme.DEFAULT.id)
+        }
+    }
+
+    fun importCustomTheme(rawText: String): Result<TerminalTheme> {
+        val existingNames = _customThemes.value.map { it.name.lowercase() }.toSet()
+        val parsed = TerminalThemeCodec.importTheme(rawText)
+        return parsed.map { imported ->
+            var candidateName = imported.name
+            var suffix = 2
+            while (candidateName.lowercase() in existingNames) {
+                candidateName = "${imported.name} ($suffix)"
+                suffix++
+            }
+            saveCustomTheme(
+                themeId = null,
+                name = candidateName,
+                fg = imported.defaultFg,
+                bg = imported.defaultBg,
+                cursorColor = imported.cursorColor,
+                selectionColor = imported.selectionColor,
+                ansiColors = imported.ansiColors
+            )
+        }
     }
 
     fun updateCustomTheme(
@@ -704,27 +831,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         selectionColor: Color,
         ansiColors: List<Color>
     ) {
-        val ansiHex = ansiColors.joinToString(",") { TerminalTheme.colorToHex(it) }
-        prefs.edit()
-            .putString("theme_id", "custom")
-            .putString("custom_fg", TerminalTheme.colorToHex(fg))
-            .putString("custom_bg", TerminalTheme.colorToHex(bg))
-            .putString("custom_cursor", TerminalTheme.colorToHex(cursorColor))
-            .putString("custom_selection", TerminalTheme.colorToHex(selectionColor))
-            .putString("custom_ansi", ansiHex)
-            .apply()
-
-        val customTheme = TerminalTheme(
-            id = "custom",
-            name = "Custom",
-            defaultFg = fg,
-            defaultBg = bg,
+        val activeCustom = _terminalTheme.value.takeIf { it.isCustom }
+            ?: _customThemes.value.firstOrNull { it.id == "custom" }
+        saveCustomTheme(
+            themeId = activeCustom?.id,
+            name = activeCustom?.name ?: "Custom",
+            fg = fg,
+            bg = bg,
             cursorColor = cursorColor,
             selectionColor = selectionColor,
             ansiColors = ansiColors
         )
-        terminalBridge.emulator.applyTheme(customTheme)
-        _terminalTheme.value = customTheme
     }
 
     suspend fun refreshStatusInternal() = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

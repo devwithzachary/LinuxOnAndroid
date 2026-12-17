@@ -627,6 +627,7 @@ fun MainAppContent(viewModel: MainViewModel) {
                         val defaultUser by viewModel.defaultTerminalUser.collectAsState()
                         val fontSize by viewModel.terminalFontSize.collectAsState()
                         val fontFamily by viewModel.terminalFontFamily.collectAsState()
+                        val nerdFontFallbackEnabled by viewModel.nerdFontFallbackEnabled.collectAsState()
                         val isKeepScreenOnEnabled by viewModel.isKeepScreenOnEnabled.collectAsState()
                         TerminalScreen(
                             terminalBridge = viewModel.terminalBridge,
@@ -641,6 +642,7 @@ fun MainAppContent(viewModel: MainViewModel) {
                             defaultLoginUser = defaultUser,
                             fontSizeSp = fontSize,
                             fontFamilyName = fontFamily,
+                            nerdFontFallbackEnabled = nerdFontFallbackEnabled,
                             isKeepScreenOnEnabled = isKeepScreenOnEnabled,
                             isFullscreen = isTerminalFullscreen,
                             onToggleFullscreen = { isTerminalFullscreen = !isTerminalFullscreen }
@@ -664,8 +666,11 @@ fun MainAppContent(viewModel: MainViewModel) {
                         val appColorTheme by viewModel.appColorTheme.collectAsStateWithLifecycle()
                         val donationBillingState by viewModel.donationBillingState.collectAsStateWithLifecycle()
                         val terminalTheme by viewModel.terminalTheme.collectAsState()
+                        val customThemes by viewModel.customThemes.collectAsState()
                         val fontSize by viewModel.terminalFontSize.collectAsState()
                         val fontFamily by viewModel.terminalFontFamily.collectAsState()
+                        val nerdFontFallbackEnabled by viewModel.nerdFontFallbackEnabled.collectAsState()
+                        val customFonts by viewModel.customFonts.collectAsState()
                         val isKeepAliveEnabled by viewModel.isKeepAliveEnabled.collectAsState()
                         val isKeepScreenOnEnabled by viewModel.isKeepScreenOnEnabled.collectAsState()
                         val isGitHubUpdateCheckEnabled by viewModel.isGitHubUpdateCheckEnabled.collectAsStateWithLifecycle()
@@ -681,14 +686,22 @@ fun MainAppContent(viewModel: MainViewModel) {
                             unlockedDonationTiers = donationBillingState.unlockedTiers,
                             onSetAppColorTheme = { theme -> viewModel.setAppColorTheme(theme) },
                             terminalTheme = terminalTheme,
+                            customThemes = customThemes,
                             terminalFontSize = fontSize,
                             terminalFontFamily = fontFamily,
+                            nerdFontFallbackEnabled = nerdFontFallbackEnabled,
+                            customFonts = customFonts,
                             onSelectTheme = { themeId -> viewModel.setTerminalTheme(themeId) },
-                            onUpdateCustomTheme = { fg, bg, cursor, sel, ansi ->
-                                viewModel.updateCustomTheme(fg, bg, cursor, sel, ansi)
+                            onSaveCustomTheme = { id, name, fg, bg, cursor, sel, ansi ->
+                                viewModel.saveCustomTheme(id, name, fg, bg, cursor, sel, ansi)
                             },
+                            onDeleteCustomTheme = { themeId -> viewModel.deleteCustomTheme(themeId) },
+                            onImportCustomTheme = { rawText -> viewModel.importCustomTheme(rawText) },
                             onSetTerminalFontSize = { size -> viewModel.setTerminalFontSize(size) },
                             onSetTerminalFontFamily = { family -> viewModel.setTerminalFontFamily(family) },
+                            onSetNerdFontFallbackEnabled = { enabled -> viewModel.setNerdFontFallbackEnabled(enabled) },
+                            onImportCustomFont = { fileName, stream -> viewModel.importCustomFont(fileName, stream) },
+                            onDeleteCustomFont = { fontId -> viewModel.deleteCustomFont(fontId) },
                             onGenerateDebugReport = { viewModel.generateDebugReport() },
                             isKeepAliveEnabled = isKeepAliveEnabled,
                             onToggleKeepAlive = { viewModel.toggleKeepAlive() },

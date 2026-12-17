@@ -138,6 +138,7 @@ fun TerminalScreen(
     defaultLoginUser: String = "root",
     fontSizeSp: Int = 13,
     fontFamilyName: String = TerminalFonts.DEFAULT_FONT,
+    nerdFontFallbackEnabled: Boolean = true,
     isKeepScreenOnEnabled: Boolean = true,
     isFullscreen: Boolean = false,
     onToggleFullscreen: () -> Unit = {}
@@ -959,6 +960,7 @@ fun TerminalScreen(
                                 modifier = Modifier.weight(1f).fillMaxWidth(),
                                 fontSizeSp = fontSizeSp,
                                 fontFamilyName = fontFamilyName,
+                                nerdFontFallbackEnabled = nerdFontFallbackEnabled,
                                 searchMatches = if (activeSessionId == pSession.id) searchMatches else emptyList(),
                                 activeSearchMatchIndex = if (activeSessionId == pSession.id && searchMatches.isNotEmpty()) {
                                     activeMatchIndex.coerceIn(0, searchMatches.lastIndex)
@@ -1008,6 +1010,7 @@ fun TerminalScreen(
                                 modifier = Modifier.weight(1f).fillMaxWidth(),
                                 fontSizeSp = fontSizeSp,
                                 fontFamilyName = fontFamilyName,
+                                nerdFontFallbackEnabled = nerdFontFallbackEnabled,
                                 searchMatches = if (activeSessionId == sSession.id) searchMatches else emptyList(),
                                 activeSearchMatchIndex = if (activeSessionId == sSession.id && searchMatches.isNotEmpty()) {
                                     activeMatchIndex.coerceIn(0, searchMatches.lastIndex)
@@ -1095,6 +1098,7 @@ fun TerminalScreen(
                         .then(if (isFullscreen) Modifier.displayCutoutPadding() else Modifier),
                     fontSizeSp = fontSizeSp,
                     fontFamilyName = fontFamilyName,
+                    nerdFontFallbackEnabled = nerdFontFallbackEnabled,
                     searchMatches = searchMatches,
                     activeSearchMatchIndex = if (searchMatches.isNotEmpty()) activeMatchIndex.coerceIn(0, searchMatches.lastIndex) else -1,
                     onOpenSearch = { isSearchVisible = true },

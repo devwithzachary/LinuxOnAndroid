@@ -8,8 +8,18 @@ data class TerminalChar(
     val bgColor: Color = Color.Transparent,
     val bold: Boolean = false,
     val underline: Boolean = false,
-    val reverse: Boolean = false
-)
+    val reverse: Boolean = false,
+    val codePoint: Int = ch.code
+) {
+    fun isBlankSpace(): Boolean = codePoint == ' '.code
+
+    fun displayText(): String =
+        if (codePoint > 0xFFFF) String(Character.toChars(codePoint)) else ch.toString()
+
+    fun appendTo(sb: StringBuilder) {
+        if (codePoint > 0xFFFF) sb.appendCodePoint(codePoint) else sb.append(ch)
+    }
+}
 
 data class TerminalSearchMatch(
     val bufferRow: Int,
@@ -72,20 +82,35 @@ class TerminalEmulator(
         val matches = mutableListOf<TerminalSearchMatch>()
         for (r in 0 until totalRows) {
             val rowChars = getBufferRow(r)
-            val line = buildString(rowChars.size) {
-                for (cell in rowChars) append(cell.ch)
-            }.trimEnd()
+            val sb = StringBuilder(rowChars.size)
+            val colToStringStart = IntArray(rowChars.size + 1)
+            for (c in rowChars.indices) {
+                colToStringStart[c] = sb.length
+                rowChars[c].appendTo(sb)
+            }
+            colToStringStart[rowChars.size] = sb.length
+
+            val line = sb.toString().trimEnd()
             if (line.length < query.length) continue
 
             var startIdx = 0
             while (startIdx <= line.length - query.length) {
                 val found = line.indexOf(query, startIdx, ignoreCase = ignoreCase)
                 if (found < 0) break
+                val matchEndStrIdx = found + query.length - 1
+                var startCol = 0
+                while (startCol + 1 < rowChars.size && colToStringStart[startCol + 1] <= found) {
+                    startCol++
+                }
+                var endCol = startCol
+                while (endCol + 1 < rowChars.size && colToStringStart[endCol + 1] <= matchEndStrIdx) {
+                    endCol++
+                }
                 matches.add(
                     TerminalSearchMatch(
                         bufferRow = r,
-                        startCol = found,
-                        endCol = found + query.length - 1
+                        startCol = startCol,
+                        endCol = endCol
                     )
                 )
                 startIdx = found + query.length
@@ -221,18 +246,57 @@ class TerminalEmulator(
     private var state = State.NORMAL
     private val csiParams = StringBuilder()
 
+    private val pendingUtf8 = ByteArray(4)
+    private var pendingUtf8Len = 0
+
     // 16 Standard ANSI Colors
     private val ansiColors = Array(16) { i -> theme.ansiColors.getOrElse(i) { Color.White } }
 
     @Synchronized
     fun applyTheme(newTheme: com.devwithzachary.completelinuxinstaller.theme.TerminalTheme) {
+        val oldTheme = theme
+        val oldAnsi = ansiColors.copyOf()
+
+        fun remapColor(color: Color, isBackground: Boolean): Color {
+            if (isBackground && color == Color.Transparent) return Color.Transparent
+            if (!isBackground && (color == oldTheme.defaultFg || color == Color(0xFFE0E0E0))) {
+                return newTheme.defaultFg
+            }
+            if (isBackground && color == oldTheme.defaultBg) {
+                return newTheme.defaultBg
+            }
+            for (i in 0 until 16) {
+                if (color == oldAnsi[i] && i < newTheme.ansiColors.size) {
+                    return newTheme.ansiColors[i]
+                }
+            }
+            return color
+        }
+
+        fun remapRow(row: Array<TerminalChar>) {
+            for (c in row.indices) {
+                val cell = row[c]
+                val newFg = remapColor(cell.fgColor, isBackground = false)
+                val newBg = remapColor(cell.bgColor, isBackground = true)
+                if (newFg != cell.fgColor || newBg != cell.bgColor) {
+                    row[c] = cell.copy(fgColor = newFg, bgColor = newBg)
+                }
+            }
+        }
+
         theme = newTheme
         for (i in 0 until 16) {
             if (i < newTheme.ansiColors.size) {
                 ansiColors[i] = newTheme.ansiColors[i]
             }
         }
-        resetSgr()
+
+        for (row in scrollback) remapRow(row)
+        for (row in primaryGrid) remapRow(row)
+        for (row in altGrid) remapRow(row)
+
+        currentFg = remapColor(currentFg, isBackground = false)
+        currentBg = remapColor(currentBg, isBackground = true)
     }
 
     @Synchronized
@@ -362,41 +426,94 @@ class TerminalEmulator(
 
     @Synchronized
     fun appendBytes(buffer: ByteArray, length: Int) {
-        val text = String(buffer, 0, length, Charsets.UTF_8)
-        for (ch in text) {
-            processChar(ch)
+        if (length <= 0) return
+
+        val combined = if (pendingUtf8Len > 0) {
+            ByteArray(pendingUtf8Len + length).also {
+                System.arraycopy(pendingUtf8, 0, it, 0, pendingUtf8Len)
+                System.arraycopy(buffer, 0, it, pendingUtf8Len, length)
+            }
+        } else {
+            buffer
+        }
+        val totalLen = if (pendingUtf8Len > 0) pendingUtf8Len + length else length
+        pendingUtf8Len = 0
+
+        // Detect an incomplete trailing multi-byte UTF-8 sequence so split PTY reads decode cleanly.
+        var trailingStart = totalLen
+        var scan = totalLen - 1
+        var contCount = 0
+        while (scan >= 0 && contCount < 3 && (combined[scan].toInt() and 0xC0) == 0x80) {
+            contCount++
+            scan--
+        }
+        if (scan >= 0) {
+            val lead = combined[scan].toInt() and 0xFF
+            val expectedBytes = when {
+                (lead and 0x80) == 0 -> 1
+                (lead and 0xE0) == 0xC0 -> 2
+                (lead and 0xF0) == 0xE0 -> 3
+                (lead and 0xF8) == 0xF0 -> 4
+                else -> 1
+            }
+            val available = totalLen - scan
+            if (available < expectedBytes && available <= pendingUtf8.size) {
+                System.arraycopy(combined, scan, pendingUtf8, 0, available)
+                pendingUtf8Len = available
+                trailingStart = scan
+            }
+        }
+
+        if (trailingStart <= 0) return
+        val text = String(combined, 0, trailingStart, Charsets.UTF_8)
+        var i = 0
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            i += Character.charCount(cp)
+            processCodePoint(cp)
         }
     }
 
-    private fun processChar(ch: Char) {
-        when (state) {
-            State.NORMAL -> {
-                when (ch) {
-                    '\u001B' -> state = State.ESCAPE
-                    '\r' -> cursorX = 0
-                    '\n' -> lineFeed()
-                    '\b' -> if (cursorX > 0) cursorX--
-                    '\t' -> cursorX = ((cursorX / 8) + 1) * 8
-                    '\u0007' -> {} // Bell
-                    else -> {
-                        if (ch >= ' ') {
-                            if (cursorX >= cols) {
-                                cursorX = 0
-                                lineFeed()
-                            }
-                            grid[cursorY][cursorX] = TerminalChar(
-                                ch = ch,
-                                fgColor = if (isReverse) currentBg.takeIf { it != Color.Transparent } ?: Color.Black else currentFg,
-                                bgColor = if (isReverse) currentFg else currentBg,
-                                bold = isBold,
-                                underline = isUnderline,
-                                reverse = isReverse
-                            )
-                            cursorX++
+    private fun processCodePoint(cp: Int) {
+        if (state == State.NORMAL) {
+            when (cp) {
+                0x1B -> state = State.ESCAPE
+                '\r'.code -> cursorX = 0
+                '\n'.code -> lineFeed()
+                '\b'.code -> if (cursorX > 0) cursorX--
+                '\t'.code -> cursorX = ((cursorX / 8) + 1) * 8
+                0x07 -> {} // Bell
+                else -> {
+                    if (cp >= 0x20) {
+                        if (cursorX >= cols) {
+                            cursorX = 0
+                            lineFeed()
                         }
+                        val bmpChar = if (cp <= 0xFFFF) cp.toChar() else '\uFFFD'
+                        grid[cursorY][cursorX] = TerminalChar(
+                            ch = bmpChar,
+                            fgColor = if (isReverse) currentBg.takeIf { it != Color.Transparent } ?: Color.Black else currentFg,
+                            bgColor = if (isReverse) currentFg else currentBg,
+                            bold = isBold,
+                            underline = isUnderline,
+                            reverse = isReverse,
+                            codePoint = cp
+                        )
+                        cursorX++
                     }
                 }
             }
+            return
+        }
+
+        if (cp <= 0xFFFF) {
+            processEscapeChar(cp.toChar())
+        }
+    }
+
+    private fun processEscapeChar(ch: Char) {
+        when (state) {
+            State.NORMAL -> {}
 
             State.ESCAPE -> {
                 when (ch) {
@@ -705,6 +822,7 @@ class TerminalEmulator(
         mouseTrackingEnabled = false
         mouseSgrMode = false
         alternateScrollEnabled = true
+        pendingUtf8Len = 0
     }
 
     private fun handleSgr(args: List<Int>) {
@@ -871,11 +989,16 @@ class TerminalEmulator(
             val c1 = if (r == fromR) fromC else 0
             val c2 = if (r == toR) toC else cols - 1
 
-            val lineChars = CharArray(maxOf(0, c2 - c1 + 1))
+            val rowSb = StringBuilder(maxOf(0, c2 - c1 + 1))
             for (c in c1..c2) {
-                lineChars[c - c1] = rowChars.getOrNull(c)?.ch ?: ' '
+                val cell = rowChars.getOrNull(c)
+                if (cell != null) {
+                    cell.appendTo(rowSb)
+                } else {
+                    rowSb.append(' ')
+                }
             }
-            val lineStr = String(lineChars)
+            val lineStr = rowSb.toString()
             if (r < toR) {
                 sb.append(lineStr.trimEnd()).append("\n")
             } else {

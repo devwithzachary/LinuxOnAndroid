@@ -37,6 +37,8 @@ import com.devwithzachary.completelinuxinstaller.R
 import com.devwithzachary.completelinuxinstaller.billing.DonationTier
 import com.devwithzachary.completelinuxinstaller.engine.UpdateCheckResult
 import com.devwithzachary.completelinuxinstaller.theme.TerminalTheme
+import com.devwithzachary.completelinuxinstaller.ui.screens.terminal.TerminalFonts
+import java.io.InputStream
 import com.devwithzachary.completelinuxinstaller.ui.DashboardUiState
 import com.devwithzachary.completelinuxinstaller.ui.designsystem.LoaSectionHeader
 import com.devwithzachary.completelinuxinstaller.ui.designsystem.LoaSegmentedGroup
@@ -61,12 +63,20 @@ fun SettingsScreen(
     unlockedDonationTiers: Set<DonationTier> = emptySet(),
     onSetAppColorTheme: (AppColorTheme) -> Unit = {},
     terminalTheme: TerminalTheme = TerminalTheme.DEFAULT,
+    customThemes: List<TerminalTheme> = emptyList(),
     terminalFontSize: Int = 13,
-    terminalFontFamily: String = "Monospace",
+    terminalFontFamily: String = TerminalFonts.DEFAULT_FONT,
+    nerdFontFallbackEnabled: Boolean = true,
+    customFonts: List<TerminalFonts.CustomFontEntry> = emptyList(),
     onSelectTheme: (String) -> Unit = {},
-    onUpdateCustomTheme: (Color, Color, Color, Color, List<Color>) -> Unit = { _, _, _, _, _ -> },
+    onSaveCustomTheme: (String?, String, Color, Color, Color, Color, List<Color>) -> Unit = { _, _, _, _, _, _, _ -> },
+    onDeleteCustomTheme: (String) -> Unit = {},
+    onImportCustomTheme: (String) -> Result<TerminalTheme> = { Result.failure(UnsupportedOperationException()) },
     onSetTerminalFontSize: (Int) -> Unit = {},
     onSetTerminalFontFamily: (String) -> Unit = {},
+    onSetNerdFontFallbackEnabled: (Boolean) -> Unit = {},
+    onImportCustomFont: (String, InputStream) -> Result<TerminalFonts.CustomFontEntry> = { _, _ -> Result.failure(UnsupportedOperationException()) },
+    onDeleteCustomFont: (String) -> Unit = {},
     onGenerateDebugReport: suspend () -> String = { "" },
     isKeepAliveEnabled: Boolean = true,
     onToggleKeepAlive: () -> Unit = {},
@@ -139,12 +149,20 @@ fun SettingsScreen(
                             unlockedDonationTiers = unlockedDonationTiers,
                             onSetAppColorTheme = onSetAppColorTheme,
                             terminalTheme = terminalTheme,
+                            customThemes = customThemes,
                             terminalFontSize = terminalFontSize,
                             terminalFontFamily = terminalFontFamily,
+                            nerdFontFallbackEnabled = nerdFontFallbackEnabled,
+                            customFonts = customFonts,
                             onSelectTheme = onSelectTheme,
-                            onUpdateCustomTheme = onUpdateCustomTheme,
+                            onSaveCustomTheme = onSaveCustomTheme,
+                            onDeleteCustomTheme = onDeleteCustomTheme,
+                            onImportCustomTheme = onImportCustomTheme,
                             onSetTerminalFontSize = onSetTerminalFontSize,
-                            onSetTerminalFontFamily = onSetTerminalFontFamily
+                            onSetTerminalFontFamily = onSetTerminalFontFamily,
+                            onSetNerdFontFallbackEnabled = onSetNerdFontFallbackEnabled,
+                            onImportCustomFont = onImportCustomFont,
+                            onDeleteCustomFont = onDeleteCustomFont
                         )
                     }
 
@@ -208,12 +226,20 @@ fun SettingsScreen(
                         unlockedDonationTiers = unlockedDonationTiers,
                         onSetAppColorTheme = onSetAppColorTheme,
                         terminalTheme = terminalTheme,
+                        customThemes = customThemes,
                         terminalFontSize = terminalFontSize,
                         terminalFontFamily = terminalFontFamily,
+                        nerdFontFallbackEnabled = nerdFontFallbackEnabled,
+                        customFonts = customFonts,
                         onSelectTheme = onSelectTheme,
-                        onUpdateCustomTheme = onUpdateCustomTheme,
+                        onSaveCustomTheme = onSaveCustomTheme,
+                        onDeleteCustomTheme = onDeleteCustomTheme,
+                        onImportCustomTheme = onImportCustomTheme,
                         onSetTerminalFontSize = onSetTerminalFontSize,
-                        onSetTerminalFontFamily = onSetTerminalFontFamily
+                        onSetTerminalFontFamily = onSetTerminalFontFamily,
+                        onSetNerdFontFallbackEnabled = onSetNerdFontFallbackEnabled,
+                        onImportCustomFont = onImportCustomFont,
+                        onDeleteCustomFont = onDeleteCustomFont
                     )
 
                     BackgroundServiceCard(
