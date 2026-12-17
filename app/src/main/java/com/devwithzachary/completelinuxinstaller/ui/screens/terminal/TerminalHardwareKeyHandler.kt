@@ -10,6 +10,7 @@ sealed interface TerminalHardwareKeyAction {
     data object Paste : TerminalHardwareKeyAction
     data object ScrollPageUp : TerminalHardwareKeyAction
     data object ScrollPageDown : TerminalHardwareKeyAction
+    data object Search : TerminalHardwareKeyAction
     data object PassThrough : TerminalHardwareKeyAction
 }
 
@@ -64,6 +65,11 @@ object TerminalHardwareKeyHandler {
             keyCode == KeyEvent.KEYCODE_V
         ) {
             return TerminalHardwareKeyAction.Paste
+        }
+        if (((isCtrlPressed && isShiftPressed) || (isMetaPressed && !isCtrlPressed)) &&
+            keyCode == KeyEvent.KEYCODE_F
+        ) {
+            return TerminalHardwareKeyAction.Search
         }
 
         if (keyCode == KeyEvent.KEYCODE_ESCAPE ||

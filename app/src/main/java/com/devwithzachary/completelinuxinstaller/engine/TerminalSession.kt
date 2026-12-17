@@ -303,6 +303,11 @@ class TerminalSession(
         _refreshTrigger.value = System.currentTimeMillis()
     }
 
+    fun scrollToBufferRow(bufferRow: Int) {
+        emulator.scrollToBufferRow(bufferRow)
+        _refreshTrigger.value = System.currentTimeMillis()
+    }
+
     fun pasteText(text: String) {
         if (text.isNotEmpty()) {
             val formatted = text.replace("\r\n", "\r").replace("\n", "\r")

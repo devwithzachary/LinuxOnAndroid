@@ -11,6 +11,12 @@ data class TerminalChar(
     val reverse: Boolean = false
 )
 
+data class TerminalSearchMatch(
+    val bufferRow: Int,
+    val startCol: Int,
+    val endCol: Int
+)
+
 class TerminalEmulator(
     var cols: Int = 80,
     var rows: Int = 24,
@@ -43,6 +49,49 @@ class TerminalEmulator(
     @Synchronized
     fun scrollToBottom() {
         scrollOffset = 0
+    }
+
+    /**
+     * Scrolls the primary buffer viewport so [bufferRow] is centered on screen.
+     */
+    @Synchronized
+    fun scrollToBufferRow(bufferRow: Int) {
+        if (inAltBuffer || scrollback.isEmpty()) return
+        val targetOffset = (scrollback.size + (rows / 2) - bufferRow).coerceIn(0, scrollback.size)
+        scrollOffset = targetOffset
+    }
+
+    /**
+     * Searches all rows in the active buffer (including scrollback) for [query].
+     */
+    @Synchronized
+    fun searchBuffer(query: String, ignoreCase: Boolean = true): List<TerminalSearchMatch> {
+        val totalRows = totalBufferRows
+        if (query.isEmpty() || totalRows == 0 || cols == 0) return emptyList()
+
+        val matches = mutableListOf<TerminalSearchMatch>()
+        for (r in 0 until totalRows) {
+            val rowChars = getBufferRow(r)
+            val line = buildString(rowChars.size) {
+                for (cell in rowChars) append(cell.ch)
+            }.trimEnd()
+            if (line.length < query.length) continue
+
+            var startIdx = 0
+            while (startIdx <= line.length - query.length) {
+                val found = line.indexOf(query, startIdx, ignoreCase = ignoreCase)
+                if (found < 0) break
+                matches.add(
+                    TerminalSearchMatch(
+                        bufferRow = r,
+                        startCol = found,
+                        endCol = found + query.length - 1
+                    )
+                )
+                startIdx = found + query.length
+            }
+        }
+        return matches
     }
 
     val totalBufferRows: Int

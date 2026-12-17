@@ -1,7 +1,15 @@
 package com.devwithzachary.completelinuxinstaller.ui.screens.terminal
 
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -24,17 +32,24 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.KeyboardHide
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material.icons.rounded.Tune
@@ -58,6 +73,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -65,14 +81,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -175,6 +195,44 @@ fun TerminalScreen(
     var isCtrlActive by remember { mutableStateOf(false) }
     var isAltActive by remember { mutableStateOf(false) }
 
+    var isSearchVisible by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var activeMatchIndex by remember { mutableIntStateOf(0) }
+    var activeLinkMatch by remember { mutableStateOf<TerminalLinkMatch?>(null) }
+    val searchFocusRequester = remember { FocusRequester() }
+
+    val searchMatches = remember(searchQuery, refreshTrigger, activeSessionId, isSearchVisible) {
+        if (isSearchVisible && searchQuery.isNotEmpty()) {
+            terminalBridge.emulator.searchBuffer(searchQuery, ignoreCase = true)
+        } else {
+            emptyList()
+        }
+    }
+
+    LaunchedEffect(searchQuery, isSearchVisible) {
+        if (isSearchVisible && searchMatches.isNotEmpty()) {
+            val latestIdx = searchMatches.lastIndex
+            activeMatchIndex = latestIdx
+            terminalBridge.scrollToBufferRow(searchMatches[latestIdx].bufferRow)
+        } else {
+            activeMatchIndex = 0
+        }
+    }
+
+    LaunchedEffect(isSearchVisible) {
+        if (isSearchVisible) {
+            searchFocusRequester.requestFocus()
+            keyboardController?.show()
+        }
+    }
+
+    val closeSearch: () -> Unit = {
+        isSearchVisible = false
+        searchQuery = ""
+        activeMatchIndex = 0
+        focusRequester.requestFocus()
+    }
+
     LaunchedEffect(Unit) {
         if (sessions.isEmpty()) {
             onStartSession()
@@ -182,8 +240,12 @@ fun TerminalScreen(
         focusRequester.requestFocus()
     }
 
-    BackHandler(enabled = isFullscreen) {
-        onToggleFullscreen()
+    BackHandler(enabled = activeLinkMatch != null || isSearchVisible || isFullscreen) {
+        when {
+            activeLinkMatch != null -> activeLinkMatch = null
+            isSearchVisible -> closeSearch()
+            isFullscreen -> onToggleFullscreen()
+        }
     }
 
     Column(
@@ -295,6 +357,14 @@ fun TerminalScreen(
                                     expanded = showTerminalMenu,
                                     onDismissRequest = { showTerminalMenu = false }
                                 ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Find in Terminal") },
+                                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                                        onClick = {
+                                            showTerminalMenu = false
+                                            isSearchVisible = true
+                                        }
+                                    )
                                     DropdownMenuItem(
                                         text = { Text("Paste Clipboard") },
                                         leadingIcon = { Icon(Icons.Rounded.ContentPaste, contentDescription = null) },
@@ -553,6 +623,124 @@ fun TerminalScreen(
         }
         }
 
+        // In-Terminal Search Bar
+        if (isSearchVisible) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (isFullscreen) Modifier.statusBarsPadding() else Modifier)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        singleLine = true,
+                        textStyle = LoaMonoTextStyle.copy(
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 13.sp
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
+                                if (searchMatches.isNotEmpty()) {
+                                    val prevIdx = if (activeMatchIndex <= 0) searchMatches.lastIndex else activeMatchIndex - 1
+                                    activeMatchIndex = prevIdx
+                                    terminalBridge.scrollToBufferRow(searchMatches[prevIdx].bufferRow)
+                                }
+                            }
+                        ),
+                        decorationBox = { innerTextField ->
+                            Box(contentAlignment = Alignment.CenterStart) {
+                                if (searchQuery.isEmpty()) {
+                                    Text(
+                                        text = "Find in terminal...",
+                                        style = LoaMonoTextStyle.copy(
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            fontSize = 13.sp
+                                        )
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(searchFocusRequester)
+                    )
+                    val countText = if (searchMatches.isEmpty()) {
+                        "0/0"
+                    } else {
+                        "${(activeMatchIndex.coerceIn(0, searchMatches.lastIndex)) + 1}/${searchMatches.size}"
+                    }
+                    Text(
+                        text = countText,
+                        style = LoaMonoTextStyle.copy(fontSize = 12.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    IconButton(
+                        onClick = {
+                            if (searchMatches.isNotEmpty()) {
+                                val prevIdx = if (activeMatchIndex <= 0) searchMatches.lastIndex else activeMatchIndex - 1
+                                activeMatchIndex = prevIdx
+                                terminalBridge.scrollToBufferRow(searchMatches[prevIdx].bufferRow)
+                            }
+                        },
+                        enabled = searchMatches.isNotEmpty(),
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowUp,
+                            contentDescription = "Previous Match",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            if (searchMatches.isNotEmpty()) {
+                                val nextIdx = (activeMatchIndex + 1) % searchMatches.size
+                                activeMatchIndex = nextIdx
+                                terminalBridge.scrollToBufferRow(searchMatches[nextIdx].bufferRow)
+                            }
+                        },
+                        enabled = searchMatches.isNotEmpty(),
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = "Next Match",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = closeSearch,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Close Search",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+
         // Full Interactive Direct-Typing Terminal Window
         Box(
             modifier = Modifier
@@ -566,6 +754,7 @@ fun TerminalScreen(
                 refreshTrigger = refreshTrigger,
                 focusRequester = focusRequester,
                 onTapTerminal = {
+                    activeLinkMatch = null
                     focusRequester.requestFocus()
                     keyboardController?.show()
                 },
@@ -579,8 +768,98 @@ fun TerminalScreen(
                     .fillMaxSize()
                     .then(if (isFullscreen) Modifier.displayCutoutPadding() else Modifier),
                 fontSizeSp = fontSizeSp,
-                fontFamilyName = fontFamilyName
+                fontFamilyName = fontFamilyName,
+                searchMatches = searchMatches,
+                activeSearchMatchIndex = if (searchMatches.isNotEmpty()) activeMatchIndex.coerceIn(0, searchMatches.lastIndex) else -1,
+                onOpenSearch = { isSearchVisible = true },
+                onLinkTapped = { link -> activeLinkMatch = link }
             )
+
+            androidx.compose.animation.AnimatedVisibility(
+                visible = activeLinkMatch != null,
+                enter = fadeIn() + slideInVertically { -it / 2 },
+                exit = fadeOut() + slideOutVertically { -it / 2 },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .displayCutoutPadding()
+                    .padding(top = 12.dp, start = 16.dp, end = 16.dp)
+            ) {
+                activeLinkMatch?.let { link ->
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = link.text,
+                                style = LoaMonoTextStyle.copy(fontSize = 12.sp),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 180.dp)
+                            )
+                            if (link.type == TerminalLinkType.URL) {
+                                TextButton(
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link.text)))
+                                        }
+                                        activeLinkMatch = null
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.OpenInNew,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Open", fontSize = 12.sp)
+                                }
+                            } else {
+                                TextButton(
+                                    onClick = {
+                                        terminalBridge.pasteText(link.text)
+                                        activeLinkMatch = null
+                                        focusRequester.requestFocus()
+                                    }
+                                ) {
+                                    Text("Insert", fontSize = 12.sp)
+                                }
+                            }
+                            IconButton(
+                                onClick = {
+                                    clipboardManager.setText(AnnotatedString(link.text))
+                                    activeLinkMatch = null
+                                },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ContentCopy,
+                                    contentDescription = "Copy Link",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { activeLinkMatch = null },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Dismiss",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
 
             if (isFullscreen) {
                 FullscreenFloatingControls(

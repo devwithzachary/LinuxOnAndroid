@@ -220,4 +220,33 @@ class TerminalHardwareKeyHandlerTest {
             resolveKey(keyCode = KeyEvent.KEYCODE_F11)
         )
     }
+
+    @Test
+    fun `ctrl shift f and meta f open search while bare ctrl f sends control sequence`() {
+        assertEquals(
+            TerminalHardwareKeyAction.Search,
+            resolveKey(
+                keyCode = KeyEvent.KEYCODE_F,
+                isCtrlPressed = true,
+                isShiftPressed = true,
+                baseUnicodeChar = 'f'.code
+            )
+        )
+        assertEquals(
+            TerminalHardwareKeyAction.Search,
+            resolveKey(
+                keyCode = KeyEvent.KEYCODE_F,
+                isMetaPressed = true,
+                baseUnicodeChar = 'f'.code
+            )
+        )
+        assertEquals(
+            TerminalHardwareKeyAction.SendSequence("\u0006"),
+            resolveKey(
+                keyCode = KeyEvent.KEYCODE_F,
+                isCtrlPressed = true,
+                baseUnicodeChar = 'f'.code
+            )
+        )
+    }
 }

@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import com.devwithzachary.completelinuxinstaller.MainActivity
 import com.devwithzachary.completelinuxinstaller.engine.TerminalBridge
 import com.devwithzachary.completelinuxinstaller.engine.TerminalChar
+import com.devwithzachary.completelinuxinstaller.engine.TerminalSearchMatch
 import kotlin.math.max
 import kotlin.math.min
 
@@ -73,7 +74,11 @@ fun FullTerminalView(
     isAltActive: Boolean = false,
     onConsumeModifiers: () -> Unit = {},
     fontSizeSp: Int = 13,
-    fontFamilyName: String = TerminalFonts.DEFAULT_FONT
+    fontFamilyName: String = TerminalFonts.DEFAULT_FONT,
+    searchMatches: List<TerminalSearchMatch> = emptyList(),
+    activeSearchMatchIndex: Int = -1,
+    onOpenSearch: () -> Unit = {},
+    onLinkTapped: (TerminalLinkMatch) -> Unit = {}
 ) {
     val density = LocalDensity.current
     val context = LocalContext.current
@@ -200,6 +205,13 @@ fun FullTerminalView(
         val currentSelectionBounds by rememberUpdatedState(listOf(fromBufferR, fromC, toBufferR, toC))
         val currentClipboardManager by rememberUpdatedState(clipboardManager)
         val currentResetImeInput by rememberUpdatedState(resetImeInput)
+        val currentOnOpenSearch by rememberUpdatedState(onOpenSearch)
+        val currentOnLinkTapped by rememberUpdatedState(onLinkTapped)
+
+        val searchMatchesByRow = remember(searchMatches) {
+            searchMatches.groupBy { it.bufferRow }
+        }
+        val activeSearchMatch = searchMatches.getOrNull(activeSearchMatchIndex)
 
         DisposableEffect(context, terminalBridge) {
             val mainActivity = context.findMainActivity()
@@ -239,6 +251,9 @@ fun FullTerminalView(
                             }
                             TerminalHardwareKeyAction.ScrollPageDown -> {
                                 terminalBridge.scrollDown(currentRows / 2)
+                            }
+                            TerminalHardwareKeyAction.Search -> {
+                                currentOnOpenSearch()
                             }
                             TerminalHardwareKeyAction.PassThrough -> Unit
                         }
@@ -368,10 +383,25 @@ fun FullTerminalView(
                 }
                 .pointerInput(cols, rows) {
                     detectTapGestures(
-                        onTap = {
+                        onTap = { offset ->
                             if (selectionStart != null || selectionEnd != null) {
                                 selectionStart = null
                                 selectionEnd = null
+                            } else {
+                                val emulator = terminalBridge.emulator
+                                val c = (offset.x / charWidth).toInt().coerceIn(0, cols - 1)
+                                val r = (offset.y / charHeight).toInt().coerceIn(0, rows - 1)
+                                val bRow = emulator.screenToBufferRow(r)
+                                val rowChars = emulator.getRenderRow(r)
+                                val rowStr = buildString(rowChars.size) {
+                                    for (cell in rowChars) append(cell.ch)
+                                }
+                                val link = TerminalLinkDetector.findLinkAt(rowStr, c)
+                                val isActivePromptRow = bRow == emulator.scrollback.size + emulator.cursorY
+                                if (link != null && (link.type == TerminalLinkType.URL || (!emulator.inAltBuffer && !isActivePromptRow))) {
+                                    currentOnLinkTapped(link)
+                                    return@detectTapGestures
+                                }
                             }
                             focusRequester.requestFocus()
                             keyboardController?.show()
@@ -447,6 +477,11 @@ fun FullTerminalView(
                                 if (text.isNotEmpty()) {
                                     clipboardManager.setText(AnnotatedString(text))
                                 }
+                                true
+                            }
+
+                            ((event.isCtrlPressed && event.isShiftPressed) || (event.isMetaPressed && !event.isCtrlPressed)) && event.key == Key.F -> {
+                                currentOnOpenSearch()
                                 true
                             }
 
@@ -571,12 +606,16 @@ fun FullTerminalView(
                     val rowY = r * charHeight
                     val rowChars = emulator.getRenderRow(r)
                     val actualCols = rowChars.size
+                    val bRow = emulator.screenToBufferRow(r)
+                    val rowMatches = searchMatchesByRow[bRow].orEmpty()
+                    val rowText = buildString(actualCols) {
+                        for (cell in rowChars) append(cell.ch)
+                    }
+                    val rowLinks = TerminalLinkDetector.findLinksInLine(rowText)
 
                     for (c in 0 until actualCols) {
                         val cell: TerminalChar = rowChars[c]
                         val cellX = c * charWidth
-
-                        val bRow = emulator.screenToBufferRow(r)
 
                         // Linear multi-line selection check across absolute buffer rows
                         val isSelected = hasSelection && when {
@@ -586,9 +625,22 @@ fun FullTerminalView(
                             bRow == toBufferR -> c <= toC
                             else -> true
                         }
+                        val isActiveMatch = activeSearchMatch != null &&
+                            activeSearchMatch.bufferRow == bRow &&
+                            c in activeSearchMatch.startCol..activeSearchMatch.endCol
+                        val isSearchMatch = !isActiveMatch && rowMatches.any { c in it.startCol..it.endCol }
+                        val isLinkCell = rowLinks.any {
+                            c in it.startCol..it.endCol && (!emulator.inAltBuffer || it.type == TerminalLinkType.URL)
+                        }
 
                         if (isSelected) {
                             paint.color = theme.selectionColor.toArgb()
+                            nativeCanvas.drawRect(cellX, rowY, cellX + charWidth, rowY + charHeight, paint)
+                        } else if (isActiveMatch) {
+                            paint.color = Color(0xFFF59E0B).toArgb()
+                            nativeCanvas.drawRect(cellX, rowY, cellX + charWidth, rowY + charHeight, paint)
+                        } else if (isSearchMatch) {
+                            paint.color = Color(0x66FBBF24).toArgb()
                             nativeCanvas.drawRect(cellX, rowY, cellX + charWidth, rowY + charHeight, paint)
                         } else if (cell.bgColor != Color.Transparent) {
                             paint.color = cell.bgColor.toArgb()
@@ -599,6 +651,8 @@ fun FullTerminalView(
                             paint.color = theme.cursorColor.toArgb()
                             nativeCanvas.drawRect(cellX, rowY, cellX + charWidth, rowY + charHeight, paint)
                             paint.color = theme.defaultBg.toArgb()
+                        } else if (isActiveMatch) {
+                            paint.color = Color(0xFF111827).toArgb()
                         } else if (isSelected) {
                             paint.color = theme.defaultFg.toArgb()
                         } else {
@@ -607,7 +661,7 @@ fun FullTerminalView(
 
                         paint.typeface = if (cell.bold) boldTypeface else selectedTypeface
                         paint.isFakeBoldText = false
-                        paint.isUnderlineText = cell.underline
+                        paint.isUnderlineText = cell.underline || isLinkCell
 
                         if (cell.ch != ' ') {
                             val charStr =
