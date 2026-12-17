@@ -220,6 +220,14 @@ class RootfsManager(private val context: Context, private val pRootEngine: PRoot
         val downloadUrl = distroDef.getDownloadUrl(arch) ?: distroDef.downloadUrls[com.devwithzachary.completelinuxinstaller.model.SystemArchitecture.ARM64]!!
         val isXz = downloadUrl.endsWith(".xz")
         val archiveFile = File(context.cacheDir, if (isXz) "rootfs_base.tar.xz" else "rootfs_base.tar.gz")
+        val logList = mutableListOf<String>()
+
+        fun emitLog(msg: String) {
+            if (logList.size > 500) {
+                logList.removeAt(0)
+            }
+            logList.add(msg)
+        }
 
         try {
             if (!targetDir.exists()) {
@@ -230,8 +238,9 @@ class RootfsManager(private val context: Context, private val pRootEngine: PRoot
 
             val url = URL(downloadUrl)
             val connection = url.openConnection() as HttpURLConnection
-            connection.connectTimeout = 15000
-            connection.readTimeout = 15000
+            connection.connectTimeout = 30000
+            connection.readTimeout = 30000
+            connection.instanceFollowRedirects = true
             connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) LinuxOnAndroid/1.0")
             connection.connect()
 
@@ -310,15 +319,6 @@ class RootfsManager(private val context: Context, private val pRootEngine: PRoot
                 Log.i(TAG, "Rootfs $algoName checksum verified successfully ($hashSource): $calculatedHash")
             }
 
-            val logList = mutableListOf<String>()
-
-            fun emitLog(msg: String) {
-                if (logList.size > 500) {
-                    logList.removeAt(0)
-                }
-                logList.add(msg)
-            }
-
             if (!expectedHash.isNullOrBlank()) {
                 emitLog("Verified ${distroDef.name} rootfs integrity ($algoName match from $hashSource).")
             }
@@ -330,6 +330,9 @@ class RootfsManager(private val context: Context, private val pRootEngine: PRoot
             targetDir.mkdirs()
             extractArchive(archiveFile, targetDir) { msg, _ ->
                 emitLog(msg)
+            }
+            if (!ContainerManager.hasValidGuestShell(targetDir)) {
+                throw IOException("Extracted ${distroDef.name} archive does not contain a valid Linux shell (incomplete download or corrupted archive).")
             }
             emitLog("Extracted rootfs base structure to ${targetDir.absolutePath}")
 
@@ -358,11 +361,11 @@ class RootfsManager(private val context: Context, private val pRootEngine: PRoot
 
         } catch (e: Exception) {
             Log.e(TAG, "Error installing ${distroDef.name} rootfs", e)
-            send(DownloadState.Extracting("Initializing local fallback environment for ${distroDef.name}..."))
-            initializeDistroFallback(targetDir, distroDef)
-            configureDistroSystemFiles(targetDir, distroDef)
-            writeRootfsVersion(BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME, targetDir)
-            send(DownloadState.Success(targetDir))
+            try { archiveFile.delete() } catch (_: Exception) {}
+            try { if (targetDir.exists()) targetDir.deleteRecursively() } catch (_: Exception) {}
+            val errorMsg = "Failed to install ${distroDef.name}: ${e.message ?: e.javaClass.simpleName}. Please check your internet connection and tap Retry."
+            emitLog("ERROR: $errorMsg")
+            send(DownloadState.Error(errorMsg, logList.toList()))
         }
     }.flowOn(Dispatchers.IO)
 

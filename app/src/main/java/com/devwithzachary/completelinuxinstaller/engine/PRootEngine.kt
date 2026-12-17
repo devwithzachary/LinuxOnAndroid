@@ -28,6 +28,44 @@ class PRootEngine(val context: Context) {
         private const val RUNTIME_PREFS_NAME = "proot_runtime_prefs"
         private const val SECCOMP_PREF_KEY_PREFIX = "seccomp_supported_"
 
+        /**
+         * Resolves the guest path to `su` using guest-aware symlink checking, or `null` if absent.
+         */
+        internal fun resolveSuBinary(targetRootfs: File): String? = when {
+            ContainerManager.fileOrGuestSymlinkExists(targetRootfs, "usr/bin/su") -> "/usr/bin/su"
+            ContainerManager.fileOrGuestSymlinkExists(targetRootfs, "bin/su") -> "/bin/su"
+            else -> null
+        }
+
+        /**
+         * Builds the effective shell command for a PRoot invocation, falling back to the guest shell
+         * directly when `su` is unavailable so PRoot does not fail with `'/bin/su' not found`.
+         */
+        internal fun resolveEffectiveShellCommand(
+            targetRootfs: File,
+            targetUser: String?,
+            command: List<String>,
+            guestShell: String,
+            isValidShell: (String) -> Boolean
+        ): List<String> {
+            return if (targetUser != null && targetUser != "root") {
+                val requestedShell = command.firstOrNull()?.takeIf {
+                    it.startsWith("/") && isValidShell(it)
+                }
+                val shellToUse = requestedShell ?: guestShell
+                val suBin = resolveSuBinary(targetRootfs)
+                if (suBin != null) {
+                    listOf(suBin, "-s", shellToUse, "-", targetUser)
+                } else {
+                    listOf(shellToUse)
+                }
+            } else if (command.isNotEmpty() && command[0].startsWith("/") && !isValidShell(command[0])) {
+                listOf(guestShell) + command.drop(1)
+            } else {
+                command
+            }
+        }
+
         internal fun parseSupplementaryGids(procStatusText: String): List<Int> {
             val groupsLine = procStatusText.lineSequence()
                 .firstOrNull { it.startsWith("Groups:") }
@@ -498,23 +536,18 @@ class PRootEngine(val context: Context) {
             }
         }
 
-        val suBin = when {
-            File(targetRootfs, "usr/bin/su").exists() -> "/usr/bin/su"
-            File(targetRootfs, "bin/su").exists() -> "/bin/su"
-            else -> "/bin/su"
+        val suBin = resolveSuBinary(targetRootfs)
+        if (targetUser != null && targetUser != "root" && suBin == null) {
+            Log.w(TAG, "No su binary found in ${targetRootfs.absolutePath}; launching $guestShell directly instead of failing with /bin/su not found")
         }
 
-        val effectiveCommand = if (targetUser != null && targetUser != "root") {
-            val requestedShell = command.firstOrNull()?.takeIf {
-                it.startsWith("/") && isValidShell(it)
-            }
-            val shellToUse = requestedShell ?: guestShell
-            listOf(suBin, "-s", shellToUse, "-", targetUser)
-        } else if (command.isNotEmpty() && command[0].startsWith("/") && !isValidShell(command[0])) {
-            listOf(guestShell) + command.drop(1)
-        } else {
-            command
-        }
+        val effectiveCommand = resolveEffectiveShellCommand(
+            targetRootfs = targetRootfs,
+            targetUser = targetUser,
+            command = command,
+            guestShell = guestShell,
+            isValidShell = ::isValidShell
+        )
 
         val targetWorkDir = if (config.workingDir == "/root" && targetUser != null && targetUser != "root") {
             "/home/$targetUser"

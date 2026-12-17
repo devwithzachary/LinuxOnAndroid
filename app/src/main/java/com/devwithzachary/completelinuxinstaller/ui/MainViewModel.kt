@@ -976,6 +976,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (state is DownloadState.Success) {
                     containerManager.setDefaultContainer(containerId)
                     refreshStatus()
+                } else if (state is DownloadState.Error) {
+                    containerManager.deleteContainer(containerId)
+                    refreshStatus()
                 }
             }
         }

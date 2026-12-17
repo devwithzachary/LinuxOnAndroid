@@ -858,11 +858,7 @@ class DesktopSessionManager(
                     File(targetDir, "usr/bin/dash").exists() || File(targetDir, "bin/dash").exists() -> "/usr/bin/dash"
                     else -> "/bin/sh"
                 }
-                val suBin = when {
-                    File(targetDir, "usr/bin/su").exists() -> "/usr/bin/su"
-                    File(targetDir, "bin/su").exists() -> "/bin/su"
-                    else -> "su"
-                }
+                val suBin = PRootEngine.resolveSuBinary(targetDir)
                 val audioEnabled = _desktopState.value.isAudioEnabled
                 val selectedDe = _desktopState.value.desktopEnvironment
                 val selectedLayout = _desktopState.value.layoutPreset
@@ -874,7 +870,11 @@ class DesktopSessionManager(
                 val dePrefix = "export LOA_DESKTOP_ENV=${selectedDe.envValue}; export LOA_LAYOUT_PRESET=${selectedLayout.envValue}; "
                 val fullCommand = if (loginUser != "root") {
                     val innerCmd = "cd /home/$loginUser && export USER=$loginUser && export LOGNAME=$loginUser && export HOME=/home/$loginUser && ${dePrefix}${audioPrefix}$vncBaseCommand"
-                    "$suBin -s $shellPath $loginUser -c \"$innerCmd\""
+                    if (suBin != null) {
+                        "$suBin -s $shellPath $loginUser -c \"$innerCmd\""
+                    } else {
+                        innerCmd
+                    }
                 } else {
                     vncBaseCommand
                 }
@@ -1093,12 +1093,8 @@ class DesktopSessionManager(
             File(targetDir, "usr/bin/dash").exists() || File(targetDir, "bin/dash").exists() -> "/bin/dash"
             else -> "/bin/sh"
         }
-        val suBin = when {
-            File(targetDir, "usr/bin/su").exists() -> "/usr/bin/su"
-            File(targetDir, "bin/su").exists() -> "/bin/su"
-            else -> "su"
-        }
-        val fullCommand = if (loginUser != "root") {
+        val suBin = PRootEngine.resolveSuBinary(targetDir)
+        val fullCommand = if (loginUser != "root" && suBin != null) {
             "$suBin -s $shellPath $loginUser -c '$x11Cmd'"
         } else {
             x11Cmd
