@@ -67,11 +67,8 @@ class PRootForegroundService : Service() {
         }
 
         fun stop(context: Context) {
-            val intent = Intent(context, PRootForegroundService::class.java).apply {
-                action = ACTION_STOP_SERVICE
-            }
             try {
-                context.startService(intent)
+                context.stopService(Intent(context, PRootForegroundService::class.java))
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to stop foreground service", e)
             }
@@ -92,7 +89,13 @@ class PRootForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
+        if (intent == null) {
+            Log.d(TAG, "onStartCommand called with null intent; stopping service")
+            stopForegroundAndSelf()
+            return START_NOT_STICKY
+        }
+
+        when (intent.action) {
             ACTION_STOP_SESSION -> {
                 Log.d(TAG, "Stop session action received from notification")
                 onStopSessionRequested?.invoke()
@@ -107,6 +110,7 @@ class PRootForegroundService : Service() {
             }
 
             else -> {
+                createNotificationChannel()
                 val initialStatus = fetchCurrentStatus()
                 _currentStatus.value = initialStatus
                 val notification = buildNotification(initialStatus)
@@ -128,10 +132,12 @@ class PRootForegroundService : Service() {
                     }
                 } catch (e: Exception) {
                     Log.e(TAG, "Error starting foreground notification", e)
+                    stopSelf()
+                    return START_NOT_STICKY
                 }
             }
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -264,27 +270,28 @@ class PRootForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val title = if (status.hasActiveServices) {
+        val title = (if (status.hasActiveServices) {
             getString(R.string.notification_title_active)
         } else {
             getString(R.string.notification_title_idle)
-        }
+        }).ifBlank { getString(R.string.app_name) }
+        val summaryText = status.buildSummaryText().ifBlank { getString(R.string.notification_title_idle) }
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setSmallIcon(R.drawable.ic_notification_terminal)
             .setContentTitle(title)
-            .setContentText(status.buildSummaryText())
+            .setContentText(summaryText)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(openTerminalPendingIntent)
             .addAction(
-                R.drawable.ic_launcher_monochrome,
+                0,
                 getString(R.string.notification_action_open_terminal),
                 openTerminalPendingIntent
             )
             .addAction(
-                R.drawable.ic_launcher_monochrome,
+                0,
                 getString(R.string.notification_action_stop_session),
                 stopSessionPendingIntent
             )

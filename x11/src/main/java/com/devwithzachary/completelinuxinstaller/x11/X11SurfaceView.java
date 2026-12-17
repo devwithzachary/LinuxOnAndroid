@@ -386,7 +386,7 @@ public class X11SurfaceView extends SurfaceView implements SurfaceHolder.Callbac
     @FastNative private native void requestStylusEnabled(long ptr, boolean enabled);
     @FastNative private native void sendLockKeysState(long ptr, int state);
     @FastNative private native boolean sendKeyEvent(long ptr, int scanCode, int keyCode, boolean keyDown);
-    @FastNative private native void sendTextEvent(long ptr, byte[] text);
+    private native void sendTextEvent(long ptr, byte[] text);
     @CriticalNative private static native boolean requestConnection(long ptr);
     @CriticalNative public static native long getLastInputTimestamp();
     @CriticalNative public static native void markUserActivity();

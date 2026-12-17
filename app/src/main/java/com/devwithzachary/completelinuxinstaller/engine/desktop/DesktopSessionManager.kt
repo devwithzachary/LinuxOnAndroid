@@ -1244,45 +1244,53 @@ class DesktopSessionManager(
         command: String,
         timeoutMs: Long = 8000L
     ): Pair<Int, String> = withContext(Dispatchers.IO) {
-        val targetDir = container.rootDir
-        val shellPath = when {
-            File(targetDir, "usr/bin/bash").exists() || File(targetDir, "bin/bash").exists() -> "/bin/bash"
-            File(targetDir, "usr/bin/dash").exists() || File(targetDir, "bin/dash").exists() -> "/usr/bin/dash"
-            else -> "/bin/sh"
-        }
-        val cmdList = pRootEngine.buildPRootCommand(
-            config = PRootConfig(rootfsDir = targetDir, tmpDir = pRootEngine.tmpDir),
-            command = listOf(shellPath, "-c", command)
-        )
-        val pb = ProcessBuilder(cmdList)
-        pb.directory(pRootEngine.tmpDir)
-        pRootEngine.applyPRootEnvironment(pb.environment())
-        pb.redirectErrorStream(true)
-        val proc = pb.start()
+        try {
+            val targetDir = container.rootDir
+            val shellPath = when {
+                File(targetDir, "usr/bin/bash").exists() || File(targetDir, "bin/bash").exists() -> "/bin/bash"
+                File(targetDir, "usr/bin/dash").exists() || File(targetDir, "bin/dash").exists() -> "/usr/bin/dash"
+                else -> "/bin/sh"
+            }
+            val cmdList = pRootEngine.buildPRootCommand(
+                config = PRootConfig(rootfsDir = targetDir, tmpDir = pRootEngine.tmpDir),
+                command = listOf(shellPath, "-c", command)
+            )
+            val pb = ProcessBuilder(cmdList)
+            pb.directory(pRootEngine.tmpDir)
+            pRootEngine.applyPRootEnvironment(pb.environment())
+            pb.redirectErrorStream(true)
+            val proc = pb.start()
 
-        val outputBuilder = StringBuilder()
-        val readerJob = launch {
-            try {
-                proc.inputStream.bufferedReader().useLines { lines ->
-                    lines.forEach { line ->
-                        outputBuilder.appendLine(line)
+            val outputBuilder = StringBuilder()
+            val readerJob = launch {
+                try {
+                    proc.inputStream.bufferedReader().useLines { lines ->
+                        lines.forEach { line ->
+                            outputBuilder.appendLine(line)
+                        }
                     }
-                }
-            } catch (_: Exception) {}
-        }
+                } catch (_: Exception) {}
+            }
 
-        val completed = withTimeoutOrNull(timeoutMs) {
-            val exit = proc.waitFor()
-            readerJob.join()
-            exit
-        }
+            val completed = withTimeoutOrNull(timeoutMs) {
+                val exit = proc.waitFor()
+                readerJob.join()
+                exit
+            }
 
-        if (completed == null) {
-            proc.destroy()
-            readerJob.cancel()
-            Pair(-1, "Command timed out after ${timeoutMs}ms:\n$outputBuilder")
-        } else {
-            Pair(completed, outputBuilder.toString().trim())
+            if (completed == null) {
+                proc.destroy()
+                readerJob.cancel()
+                Pair(-1, "Command timed out after ${timeoutMs}ms:\n$outputBuilder")
+            } else {
+                Pair(completed, outputBuilder.toString().trim())
+            }
+        } catch (e: java.io.IOException) {
+            Log.e(TAG, "Failed to start one-shot PRoot process: ${e.message}", e)
+            Pair(-1, "Process execution failed: ${e.message}")
+        } catch (e: Exception) {
+            Log.e(TAG, "One-shot PRoot command failed: ${e.message}", e)
+            Pair(-1, "Command failed: ${e.message}")
         }
     }
 
