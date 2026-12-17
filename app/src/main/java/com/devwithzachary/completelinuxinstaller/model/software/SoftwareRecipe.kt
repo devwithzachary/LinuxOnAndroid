@@ -59,6 +59,7 @@ object SoftwareRecipeCatalog {
         CliPowerToolsRecipe,
         SystemMonitorRecipe,
         ZshShellRecipe,
+        InitdServiceManagerRecipe,
         Aria2DownloaderRecipe,
         RcloneSyncRecipe,
 

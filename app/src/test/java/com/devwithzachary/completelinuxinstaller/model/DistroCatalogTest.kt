@@ -1,5 +1,6 @@
 package com.devwithzachary.completelinuxinstaller.model
 
+import com.devwithzachary.completelinuxinstaller.model.software.SoftwareRecipeCatalog
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -231,6 +232,24 @@ class DistroCatalogTest {
         val sshLaunchCmd = void.getSoftwarePackageLaunchCommand("openssh_server", 2222)
         assertNotNull("Void ssh launch command must exist", sshLaunchCmd)
         assertTrue("Void ssh launch command must launch sshd on port 2222", sshLaunchCmd!!.contains("sshd -p 2222"))
+    }
+
+    @Test
+    fun testNmapNettools_installsViaXBPSOnVoid() {
+        val recipe = SoftwareRecipeCatalog.getById("nmap_nettools")
+        assertNotNull("nmap_nettools recipe must exist", recipe)
+        assertFalse("nmap must not be declared unsupported on Void", "void_rolling" in recipe!!.unsupportedDistros)
+
+        val void = DistroCatalog.VOID_ROLLING
+        val installCmd = void.getSoftwarePackageInstallCommand("nmap_nettools")
+        assertNotNull("Void must provide an XBPS install command for nmap_nettools", installCmd)
+        assertTrue("Void nmap install must go through xbps-install", installCmd!!.contains("xbps-install"))
+        assertTrue("Void nmap install must install nmap", installCmd.contains("nmap"))
+        assertFalse("Void nmap install must never fall back to apt-get", installCmd.contains("apt-get"))
+
+        val uninstallCmd = void.getSoftwarePackageUninstallCommand("nmap_nettools")
+        assertTrue("Void nmap uninstall must go through xbps-remove", uninstallCmd.contains("xbps-remove"))
+        assertTrue("Void nmap uninstall must remove nmap", uninstallCmd.contains("nmap"))
     }
 
     @Test
@@ -475,7 +494,7 @@ class DistroCatalogTest {
     @Test
     fun testAllDistros_supportAllPresetSoftwarePackages() {
         val presets = SoftwarePackage.getPresets()
-        assertEquals(36, presets.size)
+        assertEquals(37, presets.size)
 
         for (distro in DistroCatalog.ALL_DISTROS) {
             for (pkg in presets) {
@@ -499,6 +518,30 @@ class DistroCatalogTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun testInitdServiceManager_usesEachDistroPackageManagerAndSkipsNativeInitDistros() {
+        val ubuntuCmd = DistroCatalog.UBUNTU_26_04.getSoftwarePackageInstallCommand("initd_service_manager")
+        assertNotNull("Ubuntu must support initd_service_manager", ubuntuCmd)
+        assertTrue("Ubuntu initd install must use apt", ubuntuCmd!!.contains("apt-get install -y"))
+
+        val fedoraCmd = DistroCatalog.FEDORA_45.getSoftwarePackageInstallCommand("initd_service_manager")
+        assertNotNull("Fedora must support initd_service_manager", fedoraCmd)
+        assertTrue("Fedora initd install must use dnf", fedoraCmd!!.contains("dnf install -y"))
+
+        val archCmd = DistroCatalog.ARCH_ARM.getSoftwarePackageInstallCommand("initd_service_manager")
+        assertNotNull("Arch must support initd_service_manager", archCmd)
+        assertTrue("Arch initd install must use pacman", archCmd!!.contains("pacman -Sy"))
+
+        assertNull(
+            "Alpine (OpenRC) must not expose initd_service_manager",
+            DistroCatalog.ALPINE_3_24.getSoftwarePackageInstallCommand("initd_service_manager")
+        )
+        assertNull(
+            "Void (runit) must not expose initd_service_manager",
+            DistroCatalog.VOID_ROLLING.getSoftwarePackageInstallCommand("initd_service_manager")
+        )
     }
 
     @Test

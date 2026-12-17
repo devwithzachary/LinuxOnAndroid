@@ -8,6 +8,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Paths
+import java.util.UUID
 
 class DistroInstallationFrameworkTest {
 
@@ -42,8 +43,21 @@ class DistroInstallationFrameworkTest {
         val binAsh = File(binDir, "ash")
         Files.createSymbolicLink(binAsh.toPath(), Paths.get("/bin/busybox"))
 
-        // Standard java File.exists() fails because /bin/busybox doesn't exist on host
-        assertFalse("Host File.exists() cannot resolve guest-absolute /bin/busybox", binSh.exists())
+        // Prove the problem this function exists to solve, without asserting anything
+        // about the host. The original assertion used binSh above and relied on the host
+        // having no /bin/busybox; CI runners do have one, so binSh.exists() resolved and
+        // the assertion failed there while passing on hosts without busybox.
+        // A random guest-only target exists inside the rootfs and can never exist on the
+        // host, so the differential holds on every machine.
+        val guestOnlyName = "guest-only-${UUID.randomUUID()}"
+        File(rootfs, guestOnlyName).writeText("only exists inside the rootfs")
+        val probeLink = File(binDir, "guest-probe")
+        Files.createSymbolicLink(probeLink.toPath(), Paths.get("/$guestOnlyName"))
+        assertFalse("Host File.exists() cannot resolve guest-absolute /$guestOnlyName", probeLink.exists())
+        assertTrue(
+            "Guest-aware check must resolve /bin/guest-probe -> /$guestOnlyName",
+            ContainerManager.fileOrGuestSymlinkExists(rootfs, "bin/guest-probe")
+        )
 
         // Our guest-aware symlink resolution must correctly find the file
         assertTrue("Guest-aware check must resolve /bin/sh -> /bin/busybox", ContainerManager.fileOrGuestSymlinkExists(rootfs, "bin/sh"))
