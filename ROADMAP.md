@@ -66,6 +66,9 @@ Focused on closing the gap between mobile VNC and a true portable Linux workstat
 
 Focused on developer ergonomics, container portability, and addressing long-standing enhancement requests:
 
+- **Full-Screen Mode (Terminal & Desktop)**:
+  - Add an immersive full-screen toggle for both the **Terminal** and **Desktop** screens that hides Android system bars (status/navigation bars) and app chrome/navigation bars to maximize usable workspace.
+  - Include a quick, unobtrusive exit trigger (such as edge swipe or a collapsible corner button) while keeping keyboard input and quick-key bars accessible.
 - **Terminal Improvements**:
   - In-terminal text search (`Ctrl+F`) and clickable URLs/file paths
   - Split-pane terminal layouts on tablets and Android PC Mode
