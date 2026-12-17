@@ -301,11 +301,24 @@ fun FullTerminalView(
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Main)
                             if (event.type == PointerEventType.Scroll) {
-                                val delta = event.changes.firstOrNull()?.scrollDelta?.y ?: 0f
-                                if (delta > 0) {
-                                    terminalBridge.scrollDown(max(1, (delta * 2).toInt()))
-                                } else if (delta < 0) {
-                                    terminalBridge.scrollUp(max(1, (-delta * 2).toInt()))
+                                val change = event.changes.firstOrNull()
+                                val delta = change?.scrollDelta?.y ?: 0f
+                                if (delta != 0f) {
+                                    change?.consume()
+                                    val pos = change?.position ?: Offset.Zero
+                                    val col = (pos.x / charWidth).toInt().coerceIn(0, cols - 1)
+                                    val row = (pos.y / charHeight).toInt().coerceIn(0, rows - 1)
+                                    val scrollUp = delta < 0f
+                                    val absDelta = kotlin.math.abs(delta)
+                                    val wheelSteps = max(1, kotlin.math.round(absDelta).toInt())
+                                    val scrollbackLines = max(1, (absDelta * 2f).toInt())
+                                    terminalBridge.handleScroll(
+                                        scrollUp = scrollUp,
+                                        col = col,
+                                        row = row,
+                                        wheelSteps = wheelSteps,
+                                        scrollbackLines = scrollbackLines
+                                    )
                                 }
                             } else if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
                                 val change = event.changes.firstOrNull()
@@ -327,13 +340,27 @@ fun FullTerminalView(
                             change.consume()
                             accumulatedScrollY += dragAmount.y
                             val threshold = charHeight * 0.75f
+                            val dragCol = (change.position.x / charWidth).toInt().coerceIn(0, cols - 1)
+                            val dragRow = (change.position.y / charHeight).toInt().coerceIn(0, rows - 1)
                             if (accumulatedScrollY > threshold) {
                                 val lines = (accumulatedScrollY / charHeight).toInt().coerceAtLeast(1)
-                                terminalBridge.scrollUp(lines)
+                                terminalBridge.handleScroll(
+                                    scrollUp = true,
+                                    col = dragCol,
+                                    row = dragRow,
+                                    wheelSteps = lines,
+                                    scrollbackLines = lines
+                                )
                                 accumulatedScrollY %= charHeight
                             } else if (accumulatedScrollY < -threshold) {
                                 val lines = (-accumulatedScrollY / charHeight).toInt().coerceAtLeast(1)
-                                terminalBridge.scrollDown(lines)
+                                terminalBridge.handleScroll(
+                                    scrollUp = false,
+                                    col = dragCol,
+                                    row = dragRow,
+                                    wheelSteps = lines,
+                                    scrollbackLines = lines
+                                )
                                 accumulatedScrollY %= charHeight
                             }
                         }

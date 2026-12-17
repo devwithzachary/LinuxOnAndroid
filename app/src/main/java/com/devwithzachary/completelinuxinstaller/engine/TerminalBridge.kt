@@ -221,6 +221,31 @@ class TerminalBridge(private val pRootEngine: PRootEngine? = null) {
         getActiveSession()?.scrollToBottom()
     }
 
+    /**
+     * Dispatches a scroll wheel or touch-drag scroll to the PTY when mouse tracking or alternate
+     * screen scrolling is active, otherwise scrolls the local terminal scrollback buffer.
+     */
+    fun handleScroll(
+        scrollUp: Boolean,
+        col: Int,
+        row: Int,
+        wheelSteps: Int = 1,
+        scrollbackLines: Int = wheelSteps
+    ) {
+        val sequence = emulator.encodeScrollEvent(
+            scrollUp = scrollUp,
+            col1Based = col + 1,
+            row1Based = row + 1,
+            steps = wheelSteps.coerceAtLeast(1)
+        )
+        if (sequence != null) {
+            sendInput(sequence)
+        } else {
+            val lines = scrollbackLines.coerceAtLeast(1)
+            if (scrollUp) scrollUp(lines) else scrollDown(lines)
+        }
+    }
+
     fun clearTerminal() {
         getActiveSession()?.clearTerminal()
     }

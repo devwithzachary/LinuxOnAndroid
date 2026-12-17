@@ -28,6 +28,7 @@ class TerminalEmulator(
 
     @Synchronized
     fun scrollUp(lines: Int = 1) {
+        if (inAltBuffer) return
         if (scrollback.isNotEmpty()) {
             scrollOffset = (scrollOffset + lines).coerceIn(0, scrollback.size)
         }
@@ -35,6 +36,7 @@ class TerminalEmulator(
 
     @Synchronized
     fun scrollDown(lines: Int = 1) {
+        if (inAltBuffer) return
         scrollOffset = (scrollOffset - lines).coerceIn(0, scrollback.size)
     }
 
@@ -114,7 +116,56 @@ class TerminalEmulator(
     private var isUnderline = false
     private var isReverse = false
 
-    private var inAltBuffer = false
+    var inAltBuffer = false
+        private set
+    private val activeMouseModes = mutableSetOf<Int>()
+    var mouseTrackingEnabled = false
+        private set
+    var mouseSgrMode = false
+        private set
+    var alternateScrollEnabled = true
+        private set
+
+    /**
+     * Encodes a scroll wheel/gesture event for the active terminal mode.
+     * Returns `null` when the terminal should scroll its own local scrollback buffer.
+     */
+    @Synchronized
+    fun encodeScrollEvent(
+        scrollUp: Boolean,
+        col1Based: Int,
+        row1Based: Int,
+        steps: Int = 1
+    ): String? {
+        val count = steps.coerceAtLeast(1)
+        val col = col1Based.coerceIn(1, cols.coerceAtLeast(1))
+        val row = row1Based.coerceIn(1, rows.coerceAtLeast(1))
+
+        if (mouseTrackingEnabled) {
+            val button = if (scrollUp) 64 else 65
+            val unit = if (mouseSgrMode) {
+                "\u001B[<$button;$col;${row}M"
+            } else {
+                val bChar = (button + 32).toChar()
+                val xChar = (col.coerceAtMost(223) + 32).toChar()
+                val yChar = (row.coerceAtMost(223) + 32).toChar()
+                "\u001B[M$bChar$xChar$yChar"
+            }
+            return unit.repeat(count)
+        }
+
+        if (inAltBuffer && alternateScrollEnabled) {
+            val unit = when {
+                scrollUp && appCursorKeys -> "\u001BOA"
+                scrollUp -> "\u001B[A"
+                appCursorKeys -> "\u001BOB"
+                else -> "\u001B[B"
+            }
+            return unit.repeat(count)
+        }
+
+        return null
+    }
 
     // ANSI Escape Sequence Parser State
     private enum class State { NORMAL, ESCAPE, CSI, OSC, CHARSET }
@@ -516,33 +567,49 @@ class TerminalEmulator(
                 }
             }
             'h' -> {
-                val arg = getArg(0, 0)
                 if (isPrivate) {
-                    when (arg) {
-                        1 -> appCursorKeys = true
-                        25 -> cursorVisible = true
-                        1049, 47 -> { // Enable alt screen buffer
-                            inAltBuffer = true
-                            grid = altGrid
-                            clearRange(0, 0, rows - 1, cols - 1)
+                    for (arg in args) {
+                        when (arg) {
+                            1 -> appCursorKeys = true
+                            25 -> cursorVisible = true
+                            1000, 1002, 1003 -> {
+                                activeMouseModes.add(arg)
+                                mouseTrackingEnabled = activeMouseModes.isNotEmpty()
+                            }
+                            1006 -> mouseSgrMode = true
+                            1007 -> alternateScrollEnabled = true
+                            1049, 1047, 47 -> { // Enable alt screen buffer
+                                inAltBuffer = true
+                                scrollOffset = 0
+                                grid = altGrid
+                                clearRange(0, 0, rows - 1, cols - 1)
+                            }
                         }
                     }
-                } else if (arg == 1) {
+                } else if (getArg(0, 0) == 1) {
                     appCursorKeys = true
                 }
             }
             'l' -> {
-                val arg = getArg(0, 0)
                 if (isPrivate) {
-                    when (arg) {
-                        1 -> appCursorKeys = false
-                        25 -> cursorVisible = false
-                        1049, 47 -> { // Disable alt screen buffer
-                            inAltBuffer = false
-                            grid = primaryGrid
+                    for (arg in args) {
+                        when (arg) {
+                            1 -> appCursorKeys = false
+                            25 -> cursorVisible = false
+                            1000, 1002, 1003 -> {
+                                activeMouseModes.remove(arg)
+                                mouseTrackingEnabled = activeMouseModes.isNotEmpty()
+                            }
+                            1006 -> mouseSgrMode = false
+                            1007 -> alternateScrollEnabled = false
+                            1049, 1047, 47 -> { // Disable alt screen buffer
+                                inAltBuffer = false
+                                scrollOffset = 0
+                                grid = primaryGrid
+                            }
                         }
                     }
-                } else if (arg == 1) {
+                } else if (getArg(0, 0) == 1) {
                     appCursorKeys = false
                 }
             }
@@ -585,6 +652,10 @@ class TerminalEmulator(
         resetSgr()
         cursorVisible = true
         appCursorKeys = false
+        activeMouseModes.clear()
+        mouseTrackingEnabled = false
+        mouseSgrMode = false
+        alternateScrollEnabled = true
     }
 
     private fun handleSgr(args: List<Int>) {
