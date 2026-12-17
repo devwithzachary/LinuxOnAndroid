@@ -194,6 +194,16 @@ fun SoftwareCard(
                 )
             }
 
+            if (pkg.status == InstallStatus.FAILED && pkg.progressMessage.isNotBlank()) {
+                Text(
+                    text = pkg.progressMessage,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -229,6 +239,22 @@ fun SoftwareCard(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                        }
+
+                        if (pkg.status == InstallStatus.FAILED && pkg.installLogs.isNotBlank()) {
+                            OutlinedButton(onClick = onViewLogsClick) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Terminal,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "View Logs",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
 
