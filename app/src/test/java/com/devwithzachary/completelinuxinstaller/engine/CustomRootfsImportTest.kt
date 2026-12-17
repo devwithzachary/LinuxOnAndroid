@@ -103,7 +103,7 @@ class CustomRootfsImportTest {
             File(alpineDir, "etc/os-release").writeText("ID=alpine\nPRETTY_NAME=\"Alpine Linux v3.21\"\n")
             File(alpineDir, "bin/ash").writeText("#!/bin/sh")
             val alpineInfo = CustomRootfsDetector.detect(alpineDir)
-            assertEquals("alpine_3_24", alpineInfo.distroId)
+            assertEquals("alpine_3_25", alpineInfo.distroId)
             assertEquals("Alpine Linux v3.21", alpineInfo.distroName)
             assertEquals(PackageManagerType.APK, alpineInfo.packageManager)
             assertEquals("/bin/ash", alpineInfo.defaultShell)

@@ -16,7 +16,7 @@ val VscodeDesktopRecipe = SoftwareRecipe(
     category = SoftwareCategory.DEVELOPMENT,
     iconName = "Code",
     expectedBinaries = listOf("usr/bin/code"),
-    unsupportedDistros = setOf("alpine_3_24"),
+    unsupportedDistros = setOf("alpine_3_25"),
     isBeta = true,
     customInstallCommands = mapOf(
         PackageManagerType.APT to "export DEBIAN_FRONTEND=noninteractive && apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && ARCH=\$(uname -m); case \"\$ARCH\" in aarch64|arm64) VS_OS=\"linux-deb-arm64\" ;; *) VS_OS=\"linux-deb-x64\" ;; esac; curl -fsSL -L \"https://update.code.visualstudio.com/latest/\$VS_OS/stable\" -o /tmp/vscode.deb && apt-get install -y --no-install-recommends /tmp/vscode.deb && rm -f /tmp/vscode.deb /etc/apt/sources.list.d/vscode* && ${buildVscodeWrapperAndDesktopPatch("/usr/share/code/bin/code")}",

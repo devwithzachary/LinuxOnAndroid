@@ -336,7 +336,7 @@ class SoftwarePackageTest {
         val pkg = SoftwarePackage.getPresets().find { it.id == "initd_service_manager" }
         assertNotNull("initd_service_manager preset must be registered in SoftwareRecipeCatalog", pkg)
         pkg?.let {
-            assertTrue("initd must be hidden on Alpine (OpenRC)", "alpine_3_24" in it.unsupportedDistros)
+            assertTrue("initd must be hidden on Alpine (OpenRC)", "alpine_3_25" in it.unsupportedDistros)
             assertTrue("initd must be hidden on Void (runit)", "void_rolling" in it.unsupportedDistros)
             assertEquals("initd must stay visible on Debian-family distros", 2, it.unsupportedDistros.size)
             assertEquals(SoftwareCategory.UTILITIES, it.category)

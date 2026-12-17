@@ -173,6 +173,7 @@ object DistroCatalog {
     val UBUNTU_26_04 = UbuntuDistro
     val DEBIAN_13 = DebianDistro
     val DEBIAN_12 = DebianDistro
+    val ALPINE_3_25 = AlpineDistro
     val ALPINE_3_24 = AlpineDistro
     val ALPINE_3_21 = AlpineDistro
     val ARCH_ARM = ArchDistro
@@ -186,7 +187,7 @@ object DistroCatalog {
         UBUNTU_26_04,
         DEBIAN_13,
         FEDORA_45,
-        ALPINE_3_24,
+        ALPINE_3_25,
         ARCH_ARM,
         KALI_ROLLING,
         VOID_ROLLING,
@@ -197,7 +198,7 @@ object DistroCatalog {
         val normalizedId = when (id) {
             "debian_12" -> "debian_13"
             "fedora_44" -> "fedora_45"
-            "alpine_3_21" -> "alpine_3_24"
+            "alpine_3_21", "alpine_3_24" -> "alpine_3_25"
             "trisquel" -> "trisquel_11"
             else -> id
         }

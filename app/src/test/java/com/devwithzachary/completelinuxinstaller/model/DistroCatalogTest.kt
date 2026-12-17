@@ -15,7 +15,7 @@ class DistroCatalogTest {
         assertTrue("Must contain ubuntu_26_04", ids.contains("ubuntu_26_04"))
         assertTrue("Must contain debian_13", ids.contains("debian_13"))
         assertTrue("Must contain fedora_45", ids.contains("fedora_45"))
-        assertTrue("Must contain alpine_3_24", ids.contains("alpine_3_24"))
+        assertTrue("Must contain alpine_3_25", ids.contains("alpine_3_25"))
         assertTrue("Must contain arch_arm", ids.contains("arch_arm"))
         assertTrue("Must contain kali_rolling", ids.contains("kali_rolling"))
         assertTrue("Must contain void_rolling", ids.contains("void_rolling"))
@@ -26,7 +26,8 @@ class DistroCatalogTest {
     fun testGetById_resolvesLegacyDistroIds() {
         assertEquals("debian_13", DistroCatalog.getById("debian_12").id)
         assertEquals("fedora_45", DistroCatalog.getById("fedora_44").id)
-        assertEquals("alpine_3_24", DistroCatalog.getById("alpine_3_21").id)
+        assertEquals("alpine_3_25", DistroCatalog.getById("alpine_3_21").id)
+        assertEquals("alpine_3_25", DistroCatalog.getById("alpine_3_24").id)
         assertEquals("trisquel_11", DistroCatalog.getById("trisquel").id)
     }
 
@@ -536,7 +537,7 @@ class DistroCatalogTest {
 
         assertNull(
             "Alpine (OpenRC) must not expose initd_service_manager",
-            DistroCatalog.ALPINE_3_24.getSoftwarePackageInstallCommand("initd_service_manager")
+            DistroCatalog.ALPINE_3_25.getSoftwarePackageInstallCommand("initd_service_manager")
         )
         assertNull(
             "Void (runit) must not expose initd_service_manager",
@@ -549,7 +550,7 @@ class DistroCatalogTest {
         val distrosWithChecksums = listOf(
             DistroCatalog.UBUNTU_26_04,
             DistroCatalog.DEBIAN_13,
-            DistroCatalog.ALPINE_3_24,
+            DistroCatalog.ALPINE_3_25,
             DistroCatalog.VOID_ROLLING,
             DistroCatalog.FEDORA_45,
             DistroCatalog.KALI_ROLLING,

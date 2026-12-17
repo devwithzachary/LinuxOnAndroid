@@ -7,9 +7,9 @@ import com.devwithzachary.completelinuxinstaller.model.PackageManagerType
 import com.devwithzachary.completelinuxinstaller.model.SystemArchitecture
 
 val AlpineDistro = DistroDefinition(
-    id = "alpine_3_24",
-    name = "Alpine Linux 3.24",
-    version = "3.24",
+    id = "alpine_3_25",
+    name = "Alpine Linux 3.25",
+    version = "3.25",
     tag = "Minimalist",
     description = "Ultra-lightweight musl and BusyBox environment. Boots instantly with minimal memory footprint and fast APK package manager.",
     packageManager = PackageManagerType.APK,
@@ -19,19 +19,19 @@ val AlpineDistro = DistroDefinition(
     installedSizeMb = 32,
     colorHex = 0xFF0D597F,
     downloadUrls = mapOf(
-        SystemArchitecture.ARM64 to "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/aarch64/alpine-minirootfs-3.24.4-aarch64.tar.gz",
-        SystemArchitecture.X86_64 to "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/x86_64/alpine-minirootfs-3.24.4-x86_64.tar.gz",
-        SystemArchitecture.ARMV7 to "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/armv7/alpine-minirootfs-3.24.4-armv7.tar.gz"
+        SystemArchitecture.ARM64 to "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64/alpine-minirootfs-3.25.1-aarch64.tar.gz",
+        SystemArchitecture.X86_64 to "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/x86_64/alpine-minirootfs-3.25.1-x86_64.tar.gz",
+        SystemArchitecture.ARMV7 to "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/armv7/alpine-minirootfs-3.25.1-armv7.tar.gz"
     ),
     checksumUrls = mapOf(
-        SystemArchitecture.ARM64 to "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/aarch64/alpine-minirootfs-3.24.4-aarch64.tar.gz.sha256",
-        SystemArchitecture.X86_64 to "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/x86_64/alpine-minirootfs-3.24.4-x86_64.tar.gz.sha256",
-        SystemArchitecture.ARMV7 to "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/armv7/alpine-minirootfs-3.24.4-armv7.tar.gz.sha256"
+        SystemArchitecture.ARM64 to "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64/alpine-minirootfs-3.25.1-aarch64.tar.gz.sha256",
+        SystemArchitecture.X86_64 to "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/x86_64/alpine-minirootfs-3.25.1-x86_64.tar.gz.sha256",
+        SystemArchitecture.ARMV7 to "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/armv7/alpine-minirootfs-3.25.1-armv7.tar.gz.sha256"
     ),
     sha256Checksums = mapOf(
-        SystemArchitecture.ARM64 to "4b14c18f7e90a063b61462ea1462a5732c154bf6adad594974fe6487cd98a8de",
-        SystemArchitecture.X86_64 to "cdaa38cb8de3537967ee5b6c9b6cd00cc962da2b018e6eea48696bb274923012",
-        SystemArchitecture.ARMV7 to "2054061dafea7fe4cd38015701ee77119e780dd0382d0c32fad56986fe31b699"
+        SystemArchitecture.ARM64 to "ec3045bc27d4fdb0a6f4405f7f8a71058477832225c03f853f062e949d442964",
+        SystemArchitecture.X86_64 to "b1382140c8e6c1b83d2aa7a1e2f1ea96d049110e9e75f79ea64af63ec0fa5a53",
+        SystemArchitecture.ARMV7 to "8613f913a130001b88e2477f6c032da5c170eb7854aff9a5f3e25c6225235469"
     ),
     firstLaunchScriptBuilder = { rootPassword, username, userPassword, _ ->
         "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; " +

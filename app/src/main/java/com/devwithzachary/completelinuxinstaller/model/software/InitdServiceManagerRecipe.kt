@@ -164,7 +164,7 @@ val InitdServiceManagerRecipe = SoftwareRecipe(
     customInstallCommands = INITD_INSTALL_COMMANDS,
     customUninstallCommands = INITD_INSTALL_COMMANDS.keys.associateWith { INITD_UNINSTALL_COMMAND },
     preUninstallCommand = INITD_STOP_DAEMON,
-    unsupportedDistros = setOf("alpine_3_24", "void_rolling"),
+    unsupportedDistros = setOf("alpine_3_25", "void_rolling"),
     launchCommand = "systemctl list-units",
     postInstallNotes = "The service manager starts on your first systemctl command. Manage services with 'systemctl start/stop/enable <unit>'. 'systemctl reboot/poweroff/halt' is disabled."
 )

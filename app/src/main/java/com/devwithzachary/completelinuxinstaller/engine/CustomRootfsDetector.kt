@@ -128,7 +128,7 @@ object CustomRootfsDetector {
                 "kali" -> return DistroCatalog.KALI_ROLLING
                 "trisquel" -> return DistroCatalog.TRISQUEL_11
                 "debian", "raspbian", "devuan", "parrot" -> return DistroCatalog.DEBIAN_13
-                "alpine", "postmarketos" -> return DistroCatalog.ALPINE_3_24
+                "alpine", "postmarketos" -> return DistroCatalog.ALPINE_3_25
                 "arch", "archarm", "manjaro", "endeavouros", "cachyos", "artix" -> return DistroCatalog.ARCH_ARM
                 "fedora", "rhel", "centos", "rocky", "almalinux", "nobara" -> return DistroCatalog.FEDORA_45
                 "void" -> return DistroCatalog.VOID_ROLLING
@@ -140,7 +140,7 @@ object CustomRootfsDetector {
     private fun detectDistroFromBinaries(targetDir: File): DistroDefinition? {
         return when {
             ContainerManager.fileOrGuestSymlinkExists(targetDir, "sbin/apk") ||
-                ContainerManager.fileOrGuestSymlinkExists(targetDir, "usr/bin/apk") -> DistroCatalog.ALPINE_3_24
+                ContainerManager.fileOrGuestSymlinkExists(targetDir, "usr/bin/apk") -> DistroCatalog.ALPINE_3_25
             ContainerManager.fileOrGuestSymlinkExists(targetDir, "usr/bin/pacman") -> DistroCatalog.ARCH_ARM
             ContainerManager.fileOrGuestSymlinkExists(targetDir, "usr/bin/dnf") -> DistroCatalog.FEDORA_45
             ContainerManager.fileOrGuestSymlinkExists(targetDir, "usr/bin/xbps-install") -> DistroCatalog.VOID_ROLLING

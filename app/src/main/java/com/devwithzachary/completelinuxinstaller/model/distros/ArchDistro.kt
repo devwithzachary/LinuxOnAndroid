@@ -30,7 +30,7 @@ val ArchDistro = DistroDefinition(
         SystemArchitecture.ARMV7 to "https://fl.us.mirror.archlinuxarm.org/os/ArchLinuxARM-armv7-latest.tar.gz.md5"
     ),
     sha256Checksums = mapOf(
-        SystemArchitecture.X86_64 to "0c9c97b7a58a8a023c9e07f84cb307a9e8006e65d8fc4c17b83ddc8010b45c10"
+        SystemArchitecture.X86_64 to "9aae9261f3cbbbec396f73ca0173834f0f451e33679ad753f1a80a0dec7eeb0c"
     ),
     firstLaunchScriptBuilder = { rootPassword, username, userPassword, isArm ->
         val mirrorSetup = if (isArm) {

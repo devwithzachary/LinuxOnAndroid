@@ -28,9 +28,9 @@ val DebianDistro = DistroDefinition(
         SystemArchitecture.ARMV7 to "https://doi-janky.infosiftr.net/job/tianon/job/debuerreotype/job/arm32v7/lastSuccessfulBuild/artifact/trixie/rootfs.tar.xz.sha256"
     ),
     sha256Checksums = mapOf(
-        SystemArchitecture.ARM64 to "718655bf236d03e44cd94dc5ff5bc8e7e7060379dd20c866f3d736472334e924",
-        SystemArchitecture.X86_64 to "e3b7186ea5d94e937e0326606ee9765375def7d88b9f1cc0e704dd337196f53a",
-        SystemArchitecture.ARMV7 to "63f7ba598e131d36fdae76c383549f118e11d70c787db2124b53fa6c1dd852c9"
+        SystemArchitecture.ARM64 to "532e86f57e1946ab652293047f239345f802dc5eafb371cfc6bc9d61fddc1fe8",
+        SystemArchitecture.X86_64 to "f2a464c8d10f50d4089f2e50bbea51106be2fc60c1cc5e7b378b484de581c34c",
+        SystemArchitecture.ARMV7 to "120434007020b5527012741ab5552b3c7322b521c53a6ebd6db81ee3fa28af97"
     ),
     firstLaunchScriptBuilder = { rootPassword, username, userPassword, _ ->
         "chmod -R 777 /var/lib/dpkg /var/cache /tmp /var/tmp /.l2s 2>/dev/null; chmod 777 /usr /etc 2>/dev/null; " +
