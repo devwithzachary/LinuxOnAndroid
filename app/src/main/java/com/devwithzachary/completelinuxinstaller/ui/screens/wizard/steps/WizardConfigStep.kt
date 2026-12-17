@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Visibility
@@ -21,7 +22,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -50,6 +54,7 @@ fun WizardConfigStep(
 ) {
     var rootPasswordVisible by rememberSaveable { mutableStateOf(false) }
     var userPasswordVisible by rememberSaveable { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -100,6 +105,8 @@ fun WizardConfigStep(
                         onValueChange = onContainerNameChange,
                         label = { Text("Container Display Name") },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -115,8 +122,10 @@ fun WizardConfigStep(
                         },
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Password,
-                            autoCorrectEnabled = false
+                            autoCorrectEnabled = false,
+                            imeAction = ImeAction.Next
                         ),
+                        keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
                         trailingIcon = {
                             IconButton(onClick = { rootPasswordVisible = !rootPasswordVisible }) {
                                 Icon(
@@ -133,6 +142,8 @@ fun WizardConfigStep(
                         onValueChange = onUsernameChange,
                         label = { Text(stringResource(R.string.label_regular_username)) },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -148,8 +159,10 @@ fun WizardConfigStep(
                         },
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Password,
-                            autoCorrectEnabled = false
+                            autoCorrectEnabled = false,
+                            imeAction = ImeAction.Done
                         ),
+                        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                         trailingIcon = {
                             IconButton(onClick = { userPasswordVisible = !userPasswordVisible }) {
                                 Icon(
