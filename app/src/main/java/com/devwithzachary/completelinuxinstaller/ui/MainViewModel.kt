@@ -1101,6 +1101,69 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun installCustomRootfs(
+        archiveUri: Uri,
+        archiveFileName: String,
+        archiveSizeBytes: Long,
+        containerName: String,
+        configureAccounts: Boolean,
+        rootPassword: String = "root",
+        username: String = "user",
+        userPassword: String = "user"
+    ) {
+        viewModelScope.launch {
+            val containerId = "container_" + System.currentTimeMillis()
+            val finalName = containerName.ifBlank { "Custom Linux" }
+            val cleanUser = username.lowercase().replace(Regex("[^a-z0-9_-]"), "").ifEmpty { "user" }
+            val initialUser = if (configureAccounts) cleanUser else "root"
+            val initialUserPass = if (configureAccounts) userPassword else ""
+
+            val container = containerManager.createContainerEntry(
+                id = containerId,
+                name = finalName,
+                distroId = "ubuntu_26_04",
+                defaultUser = initialUser,
+                defaultShell = "/bin/sh",
+                userPassword = initialUserPass
+            )
+
+            rootfsManager.importCustomRootfs(
+                archiveUri = archiveUri,
+                archiveFileName = archiveFileName,
+                archiveSizeBytes = archiveSizeBytes,
+                targetDir = container.rootDir,
+                containerName = finalName,
+                configureAccounts = configureAccounts,
+                rootPassword = rootPassword,
+                username = cleanUser,
+                userPassword = userPassword
+            ).collect { state ->
+                _downloadState.value = state
+                if (state is DownloadState.Success) {
+                    val info = state.detectedInfo
+                    if (info != null) {
+                        val current = containerManager.getContainer(containerId) ?: container
+                        val matchedColor = DistroCatalog.getById(info.distroId).colorHex
+                        containerManager.updateContainer(
+                            current.copy(
+                                distroId = info.distroId,
+                                distroName = info.distroName,
+                                packageManager = info.packageManager,
+                                defaultShell = info.defaultShell,
+                                colorHex = matchedColor
+                            )
+                        )
+                    }
+                    containerManager.setDefaultContainer(containerId)
+                    refreshStatus()
+                } else if (state is DownloadState.Error) {
+                    containerManager.deleteContainer(containerId)
+                    refreshStatus()
+                }
+            }
+        }
+    }
+
     fun resetWizardState() {
         _downloadState.value = DownloadState.Idle
     }

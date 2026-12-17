@@ -21,7 +21,11 @@ sealed class DownloadState {
     data object Idle : DownloadState()
     data class Downloading(val bytesDownloaded: Long, val totalBytes: Long, val progressPercent: Int) : DownloadState()
     data class Extracting(val message: String, val logs: List<String> = emptyList()) : DownloadState()
-    data class Success(val rootfsDir: File, val logs: List<String> = emptyList()) : DownloadState()
+    data class Success(
+        val rootfsDir: File,
+        val logs: List<String> = emptyList(),
+        val detectedInfo: DetectedRootfsInfo? = null
+    ) : DownloadState()
     data class Error(val message: String, val logs: List<String> = emptyList()) : DownloadState()
 }
 
@@ -1478,6 +1482,298 @@ class RootfsManager(private val context: Context, private val pRootEngine: PRoot
             onProgress("Import failed: ${e.localizedMessage}", -1)
             false
         }
+    }
+
+    /**
+     * Imports a user-supplied `.tar.gz`, `.tar.xz`, or `.tar` rootfs archive into [targetDir],
+     * validates it contains a usable shell, detects OS/package-manager metadata, writes
+     * container-agnostic host integration files, and optionally configures accounts.
+     */
+    fun importCustomRootfs(
+        archiveUri: android.net.Uri,
+        archiveFileName: String,
+        archiveSizeBytes: Long,
+        targetDir: File,
+        containerName: String,
+        configureAccounts: Boolean = false,
+        rootPassword: String = "root",
+        username: String = "user",
+        userPassword: String = "user"
+    ): Flow<DownloadState> = channelFlow {
+        val lowerName = archiveFileName.lowercase()
+        val ext = when {
+            lowerName.endsWith(".tar.xz") || lowerName.endsWith(".txz") -> "tar.xz"
+            lowerName.endsWith(".tar.gz") || lowerName.endsWith(".tgz") -> "tar.gz"
+            lowerName.endsWith(".tar") -> "tar"
+            else -> "archive"
+        }
+        val tempArchive = File(context.cacheDir, "custom_rootfs_import_${System.currentTimeMillis()}.$ext")
+        val logList = mutableListOf<String>()
+
+        fun emitLog(msg: String) {
+            if (logList.size > 500) {
+                logList.removeAt(0)
+            }
+            logList.add(msg)
+        }
+
+        try {
+            emitLog("Validating archive: $archiveFileName")
+            val inputStream = context.contentResolver.openInputStream(archiveUri)
+                ?: throw IOException("Unable to open selected archive.")
+
+            inputStream.use { rawStream ->
+                val headerBuf = ByteArray(512)
+                var headerRead = 0
+                while (headerRead < headerBuf.size) {
+                    val r = rawStream.read(headerBuf, headerRead, headerBuf.size - headerRead)
+                    if (r <= 0) break
+                    headerRead += r
+                }
+
+                if (headerRead <= 0) {
+                    throw IOException("Selected archive file is empty.")
+                }
+
+                val format = RootfsArchiveExtractor.detectArchiveFormat(
+                    headerBuf.copyOf(headerRead),
+                    archiveFileName
+                )
+                if (format == RootfsArchiveExtractor.ArchiveFormat.UNSUPPORTED) {
+                    throw IOException("Unsupported archive format. Please select a .tar.gz, .tar.xz, or .tar Linux rootfs archive.")
+                }
+                emitLog("Detected archive format: ${format.name}")
+
+                var totalCopied = 0L
+                var lastEmitTime = 0L
+                val copyBuf = ByteArray(65536)
+                FileOutputStream(tempArchive).use { out ->
+                    out.write(headerBuf, 0, headerRead)
+                    totalCopied += headerRead
+
+                    while (true) {
+                        val read = rawStream.read(copyBuf)
+                        if (read == -1) break
+                        out.write(copyBuf, 0, read)
+                        totalCopied += read
+
+                        val now = System.currentTimeMillis()
+                        if (now - lastEmitTime >= 150L) {
+                            lastEmitTime = now
+                            if (archiveSizeBytes > 0L) {
+                                val pct = ((totalCopied * 100L) / archiveSizeBytes).toInt().coerceIn(0, 100)
+                                send(DownloadState.Downloading(totalCopied, archiveSizeBytes, pct))
+                            } else {
+                                send(
+                                    DownloadState.Extracting(
+                                        "Copying archive (${totalCopied / (1024 * 1024)} MB)...",
+                                        logList.toList()
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (targetDir.exists()) {
+                targetDir.deleteRecursively()
+            }
+            targetDir.mkdirs()
+
+            emitLog("Extracting rootfs archive...")
+            send(DownloadState.Extracting("Extracting rootfs archive...", logList.toList()))
+            RootfsArchiveExtractor.extractArchive(tempArchive, targetDir) { msg, _ ->
+                emitLog(msg)
+                send(DownloadState.Extracting(msg, logList.toList()))
+            }
+
+            if (!ContainerManager.hasValidGuestShell(targetDir)) {
+                throw IOException("The selected archive does not appear to be a valid Linux rootfs (no /bin/sh or /bin/bash found).")
+            }
+
+            val detected = CustomRootfsDetector.detect(targetDir)
+            emitLog("Detected OS: ${detected.distroName} (${detected.packageManager.displayName}, shell: ${detected.defaultShell})")
+
+            send(DownloadState.Extracting("Configuring host integration files...", logList.toList()))
+            configureCustomRootfsSystemFiles(targetDir, containerName)
+
+            if (configureAccounts) {
+                send(DownloadState.Extracting("Configuring root & user accounts...", logList.toList()))
+                configureCustomRootfsAccounts(
+                    targetDir = targetDir,
+                    shellBin = detected.defaultShell,
+                    rootPassword = rootPassword,
+                    username = username,
+                    userPassword = userPassword
+                ) { line ->
+                    emitLog(line)
+                    send(DownloadState.Extracting("Configuring accounts: $line", logList.toList()))
+                }
+            }
+
+            tempArchive.delete()
+            writeRootfsVersion(BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME, targetDir)
+            emitLog("Custom rootfs import completed successfully!")
+            send(DownloadState.Success(targetDir, logList.toList(), detectedInfo = detected))
+        } catch (e: Exception) {
+            Log.e(TAG, "Error importing custom rootfs", e)
+            try { tempArchive.delete() } catch (_: Exception) {}
+            try { if (targetDir.exists()) targetDir.deleteRecursively() } catch (_: Exception) {}
+            val errorMsg = "Failed to import custom rootfs: ${e.message ?: e.javaClass.simpleName}"
+            emitLog("ERROR: $errorMsg")
+            send(DownloadState.Error(errorMsg, logList.toList()))
+        }
+    }.flowOn(Dispatchers.IO)
+
+    private fun configureCustomRootfsSystemFiles(targetDir: File, containerName: String) {
+        val etcDir = File(targetDir, "etc").apply { if (!exists()) mkdirs() }
+        val hostName = ContainerManager.formatContainerHostname(containerName)
+
+        try {
+            val hostnameFile = File(etcDir, "hostname")
+            try { android.system.Os.remove(hostnameFile.absolutePath) } catch (_: Exception) { hostnameFile.delete() }
+            hostnameFile.writeText("$hostName\n")
+        } catch (_: Exception) {}
+
+        try {
+            val currentDns = getDnsServers(targetDir)
+            val resolvConf = File(etcDir, "resolv.conf")
+            val dnsContent = currentDns.joinToString("\n") { "nameserver $it" } + "\n"
+            try { android.system.Os.remove(resolvConf.absolutePath) } catch (_: Exception) { resolvConf.delete() }
+            resolvConf.writeText(dnsContent)
+        } catch (_: Exception) {}
+
+        try {
+            val hosts = File(etcDir, "hosts")
+            try { android.system.Os.remove(hosts.absolutePath) } catch (_: Exception) { hosts.delete() }
+            hosts.writeText(
+                "127.0.0.1   localhost localhost.localdomain $hostName\n" +
+                    "::1         localhost ip6-localhost ip6-loopback\n"
+            )
+        } catch (_: Exception) {}
+
+        val profileD = File(etcDir, "profile.d").apply { if (!exists()) mkdirs() }
+        try {
+            val hostnameProfile = File(profileD, "00-hostname.sh")
+            try { android.system.Os.remove(hostnameProfile.absolutePath) } catch (_: Exception) { hostnameProfile.delete() }
+            hostnameProfile.writeText("export HOSTNAME=\"$hostName\"\n")
+        } catch (_: Exception) {}
+
+        try {
+            val pathScript = File(profileD, "00-linuxonandroid-path.sh")
+            pathScript.writeText("export PATH=\"/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:\$PATH\"\n")
+            pathScript.setExecutable(true, false)
+        } catch (_: Exception) {}
+
+        // Ensure usr/bin exists so ContainerManager.hasDistroMarker recognizes minimal archives.
+        File(targetDir, "usr/bin").apply { if (!exists()) mkdirs() }
+
+        val binaryDirs = listOf(
+            File(targetDir, "bin"),
+            File(targetDir, "sbin"),
+            File(targetDir, "usr/bin"),
+            File(targetDir, "usr/sbin"),
+            File(targetDir, "usr/local/bin"),
+            File(targetDir, "usr/local/sbin")
+        )
+        for (bDir in binaryDirs) {
+            if (bDir.exists()) {
+                try {
+                    bDir.setExecutable(true, false)
+                    bDir.setReadable(true, false)
+                    bDir.listFiles()?.forEach { binFile ->
+                        if (binFile.isFile) {
+                            binFile.setExecutable(true, false)
+                            binFile.setReadable(true, false)
+                        }
+                    }
+                } catch (_: Exception) {}
+            }
+        }
+    }
+
+    private suspend fun configureCustomRootfsAccounts(
+        targetDir: File,
+        shellBin: String,
+        rootPassword: String,
+        username: String,
+        userPassword: String,
+        onLog: suspend (String) -> Unit
+    ) {
+        val cleanUsername = username.lowercase().replace(Regex("[^a-z0-9_-]"), "").ifEmpty { "user" }
+        val qRootPass = shellSingleQuote(rootPassword)
+        val qUserPass = shellSingleQuote(userPassword)
+        val qUser = shellSingleQuote(cleanUsername)
+        val qShell = shellSingleQuote(shellBin)
+
+        val accountScript = buildString {
+            append("export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; ")
+            append("if command -v chpasswd >/dev/null 2>&1; then ")
+            append("printf 'root:%s\\n' ").append(qRootPass).append(" | chpasswd 2>&1 || true; ")
+            append("elif command -v passwd >/dev/null 2>&1; then ")
+            append("printf '%s\\n%s\\n' ").append(qRootPass).append(' ').append(qRootPass).append(" | passwd root 2>&1 || true; ")
+            append("else echo 'Warning: chpasswd/passwd not found; skipped root password.'; fi; ")
+            if (cleanUsername != "root") {
+                append("if ! grep -q '^").append(cleanUsername).append(":' /etc/passwd 2>/dev/null; then ")
+                append("if command -v useradd >/dev/null 2>&1; then ")
+                append("useradd -m -s ").append(qShell).append(' ').append(qUser).append(" 2>&1 || true; ")
+                append("elif command -v adduser >/dev/null 2>&1; then ")
+                append("adduser -D -s ").append(qShell).append(' ').append(qUser).append(" 2>&1 || ")
+                append("adduser --disabled-password --gecos '' --shell ").append(qShell).append(' ').append(qUser).append(" 2>&1 || true; ")
+                append("else echo 'Warning: useradd/adduser not found; skipped user creation.'; fi; ")
+                append("fi; ")
+                append("if grep -q '^").append(cleanUsername).append(":' /etc/passwd 2>/dev/null; then ")
+                append("if command -v chpasswd >/dev/null 2>&1; then ")
+                append("printf '%s:%s\\n' ").append(qUser).append(' ').append(qUserPass).append(" | chpasswd 2>&1 || true; ")
+                append("elif command -v passwd >/dev/null 2>&1; then ")
+                append("printf '%s\\n%s\\n' ").append(qUserPass).append(' ').append(qUserPass).append(" | passwd ").append(qUser).append(" 2>&1 || true; ")
+                append("fi; ")
+                append("for grp in sudo wheel; do ")
+                append("if grep -q \"^\${grp}:\" /etc/group 2>/dev/null; then ")
+                append("(usermod -aG \"\${grp}\" ").append(qUser).append(" 2>/dev/null || addgroup ").append(qUser).append(" \"\${grp}\" 2>/dev/null || true); ")
+                append("fi; done; ")
+                append("fi")
+            }
+        }
+
+        val effectiveScript = "_LOA_RC=0; ( $accountScript ) || _LOA_RC=\$?; " +
+            "(gpgconf --homedir /etc/pacman.d/gnupg --kill all 2>/dev/null || true); " +
+            "(gpgconf --kill all 2>/dev/null || true); " +
+            "(pkill -9 -x gpg-agent 2>/dev/null || true); " +
+            "(pkill -9 -x dirmngr 2>/dev/null || true); " +
+            "(killall -9 gpg-agent dirmngr 2>/dev/null || true); " +
+            "exit \$_LOA_RC"
+
+        try {
+            val config = PRootConfig(rootfsDir = targetDir, tmpDir = pRootEngine.tmpDir)
+            val cmd = pRootEngine.buildPRootCommand(config = config, command = listOf("/bin/sh", "-c", effectiveScript))
+            val pb = ProcessBuilder(cmd)
+            pb.directory(targetDir)
+            pRootEngine.applyPRootEnvironment(pb.environment())
+            pb.redirectErrorStream(true)
+            val proc = pb.start()
+            try { proc.outputStream.close() } catch (_: Exception) {}
+
+            withTimeoutOrNull(60_000) {
+                val reader = proc.inputStream.bufferedReader()
+                var line: String?
+                while (reader.readLine().also { line = it } != null) {
+                    val text = line?.trim().orEmpty()
+                    if (text.isNotEmpty()) {
+                        onLog(text)
+                    }
+                }
+                proc.waitFor()
+            }
+            try { proc.destroy() } catch (_: Exception) {}
+        } catch (e: Exception) {
+            onLog("Warning: account setup skipped (${e.message})")
+        }
+    }
+
+    private fun shellSingleQuote(value: String): String {
+        return "'" + value.replace("'", "'\\''") + "'"
     }
 
     fun getRootfsVersion(targetDir: File = rootfsDir): RootfsVersionInfo? {

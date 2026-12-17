@@ -35,6 +35,7 @@ fun WizardPermissionsStep(
     selectedDistro: DistroDefinition,
     onBack: () -> Unit,
     onStartInstall: () -> Unit,
+    displayName: String = selectedDistro.name,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -125,7 +126,7 @@ fun WizardPermissionsStep(
             LoaSegmentedGroup {
                 row(
                     title = "Device Storage (/sdcard)",
-                    subtitle = "Allow ${selectedDistro.name} to read and write host files in /sdcard",
+                    subtitle = "Allow $displayName to read and write host files in /sdcard",
                     leadingIcon = Icons.Rounded.Folder,
                     trailingContent = {
                         if (isStorageGranted) {

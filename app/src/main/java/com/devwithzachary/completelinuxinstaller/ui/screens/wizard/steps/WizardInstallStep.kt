@@ -54,6 +54,8 @@ fun WizardInstallStep(
     onSelectDifferentDistro: () -> Unit = {},
     onCancel: (() -> Unit)? = null,
     onFinish: () -> Unit,
+    displayName: String = selectedDistro.name,
+    isCustomImport: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var logsExpanded by remember { mutableStateOf(false) }
@@ -89,13 +91,17 @@ fun WizardInstallStep(
                         }
 
                         Text(
-                            text = "${selectedDistro.name} is Ready",
+                            text = "$displayName is Ready",
                             style = MaterialTheme.typography.headlineSmall,
                             textAlign = TextAlign.Center
                         )
 
                         Text(
-                            text = "Rootfs extraction and account setup completed. Launch a terminal session from the Dashboard.",
+                            text = if (isCustomImport) {
+                                "Custom rootfs extraction and host setup completed. Launch a terminal session from the Dashboard."
+                            } else {
+                                "Rootfs extraction and account setup completed. Launch a terminal session from the Dashboard."
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -121,7 +127,7 @@ fun WizardInstallStep(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         LoaStatusBadge(
-                            label = "Downloading",
+                            label = if (isCustomImport) "Copying" else "Downloading",
                             tone = LoaStatusTone.Downloading
                         )
 
@@ -137,7 +143,7 @@ fun WizardInstallStep(
                         }
 
                         Text(
-                            text = "Downloading ${selectedDistro.name}",
+                            text = if (isCustomImport) "Importing $displayName" else "Downloading ${selectedDistro.name}",
                             style = MaterialTheme.typography.headlineSmall,
                             textAlign = TextAlign.Center
                         )
@@ -173,7 +179,7 @@ fun WizardInstallStep(
                         )
 
                         Text(
-                            text = "Setting Up ${selectedDistro.name}",
+                            text = "Setting Up $displayName",
                             style = MaterialTheme.typography.headlineSmall,
                             textAlign = TextAlign.Center
                         )

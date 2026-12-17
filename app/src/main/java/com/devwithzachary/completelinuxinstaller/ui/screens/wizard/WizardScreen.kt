@@ -1,7 +1,12 @@
 package com.devwithzachary.completelinuxinstaller.ui.screens.wizard
 
+import android.content.Context
 import android.content.res.Configuration
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -61,10 +66,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.devwithzachary.completelinuxinstaller.engine.CustomRootfsDetector
 import com.devwithzachary.completelinuxinstaller.engine.DownloadState
 import com.devwithzachary.completelinuxinstaller.model.DistroCatalog
 import com.devwithzachary.completelinuxinstaller.model.DistroDefinition
@@ -89,15 +96,30 @@ fun WizardScreen(
     downloadState: DownloadState,
     hasExistingContainers: Boolean = false,
     onStartInstallDistro: (distroDef: DistroDefinition, containerName: String, rootPassword: String, username: String, userPassword: String) -> Unit,
+    onStartImportCustomRootfs: (
+        archiveUri: Uri,
+        fileName: String,
+        sizeBytes: Long,
+        containerName: String,
+        configureAccounts: Boolean,
+        rootPassword: String,
+        username: String,
+        userPassword: String
+    ) -> Unit = { _, _, _, _, _, _, _, _ -> },
     onConfigureAccountsClick: (rootPassword: String, username: String, userPassword: String) -> Unit,
     onFinishWizardClick: () -> Unit,
     onCancel: () -> Unit = onFinishWizardClick,
     onResetWizardState: () -> Unit = {}
 ) {
+    val context = LocalContext.current
     val scrollState = rememberScrollState()
     var showLogSheet by remember { mutableStateOf(false) }
 
     var selectedDistro by remember { mutableStateOf(DistroCatalog.UBUNTU_26_04) }
+    var isCustomRootfsSelected by remember { mutableStateOf(false) }
+    var customArchive by remember { mutableStateOf<CustomRootfsArchive?>(null) }
+    var configureCustomAccounts by remember { mutableStateOf(false) }
+
     var containerName by remember { mutableStateOf(selectedDistro.name) }
     var rootPassword by remember { mutableStateOf("root") }
     var username by remember { mutableStateOf("user") }
@@ -105,15 +127,39 @@ fun WizardScreen(
 
     var currentStep by remember { mutableStateOf(WizardStep.DISTRO) }
 
+    val archivePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val meta = resolveArchiveMetadata(context, uri)
+        customArchive = meta
+        isCustomRootfsSelected = true
+        containerName = CustomRootfsDetector.suggestContainerNameFromFileName(meta.fileName)
+    }
+
     val startInstallation: () -> Unit = {
         currentStep = WizardStep.INSTALL
-        onStartInstallDistro(
-            selectedDistro,
-            containerName.ifBlank { selectedDistro.name },
-            rootPassword.ifBlank { "root" },
-            username.ifBlank { "user" },
-            userPassword.ifBlank { "user" }
-        )
+        val activeArchive = customArchive
+        if (isCustomRootfsSelected && activeArchive != null) {
+            onStartImportCustomRootfs(
+                activeArchive.uri,
+                activeArchive.fileName,
+                activeArchive.sizeBytes,
+                containerName.ifBlank { CustomRootfsDetector.suggestContainerNameFromFileName(activeArchive.fileName) },
+                configureCustomAccounts,
+                rootPassword.ifBlank { "root" },
+                username.ifBlank { "user" },
+                userPassword.ifBlank { "user" }
+            )
+        } else {
+            onStartInstallDistro(
+                selectedDistro,
+                containerName.ifBlank { selectedDistro.name },
+                rootPassword.ifBlank { "root" },
+                username.ifBlank { "user" },
+                userPassword.ifBlank { "user" }
+            )
+        }
     }
 
     BackHandler(enabled = true) {
@@ -137,10 +183,12 @@ fun WizardScreen(
         }
     }
 
-    LaunchedEffect(selectedDistro) {
-        containerName = selectedDistro.name
-        username = if (selectedDistro.id == "ubuntu_26_04") "ubuntu" else "user"
-        userPassword = if (selectedDistro.id == "ubuntu_26_04") "ubuntu" else "user"
+    LaunchedEffect(selectedDistro, isCustomRootfsSelected) {
+        if (!isCustomRootfsSelected) {
+            containerName = selectedDistro.name
+            username = if (selectedDistro.id == "ubuntu_26_04") "ubuntu" else "user"
+            userPassword = if (selectedDistro.id == "ubuntu_26_04") "ubuntu" else "user"
+        }
     }
 
     LaunchedEffect(currentStep) {
@@ -273,7 +321,11 @@ fun WizardScreen(
                                         }
                                     }
                                     Spacer(modifier = Modifier.weight(1f))
-                                    Button(onClick = { currentStep = WizardStep.CONFIG }) {
+                                    val canProceed = !isCustomRootfsSelected || customArchive != null
+                                    Button(
+                                        onClick = { currentStep = WizardStep.CONFIG },
+                                        enabled = canProceed
+                                    ) {
                                         Text("Next")
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Icon(
@@ -312,7 +364,7 @@ fun WizardScreen(
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
-                                        Text("Install")
+                                        Text(if (isCustomRootfsSelected) "Import" else "Install")
                                     }
                                 }
 
@@ -400,9 +452,28 @@ fun WizardScreen(
                             WizardDistroStep(
                                 selectedDistro = selectedDistro,
                                 hasExistingContainers = hasExistingContainers,
-                                onSelectDistro = { selectedDistro = it },
+                                onSelectDistro = {
+                                    isCustomRootfsSelected = false
+                                    selectedDistro = it
+                                },
                                 onNext = { currentStep = WizardStep.CONFIG },
-                                onCancel = onCancel
+                                onCancel = onCancel,
+                                isCustomRootfsSelected = isCustomRootfsSelected,
+                                selectedCustomArchive = customArchive,
+                                onSelectCustomRootfs = { isCustomRootfsSelected = true },
+                                onPickCustomArchive = {
+                                    archivePickerLauncher.launch(
+                                        arrayOf(
+                                            "application/gzip",
+                                            "application/x-gzip",
+                                            "application/x-xz",
+                                            "application/x-tar",
+                                            "application/x-compressed-tar",
+                                            "application/octet-stream",
+                                            "*/*"
+                                        )
+                                    )
+                                }
                             )
                         }
 
@@ -418,19 +489,33 @@ fun WizardScreen(
                                 userPassword = userPassword,
                                 onUserPasswordChange = { userPassword = it },
                                 onBack = { currentStep = WizardStep.DISTRO },
-                                onNext = { currentStep = WizardStep.PERMISSIONS }
+                                onNext = { currentStep = WizardStep.PERMISSIONS },
+                                customArchive = if (isCustomRootfsSelected) customArchive else null,
+                                configureCustomAccounts = configureCustomAccounts,
+                                onConfigureCustomAccountsChange = { configureCustomAccounts = it }
                             )
                         }
 
                         WizardStep.PERMISSIONS -> {
+                            val effectiveDisplayName = if (isCustomRootfsSelected) {
+                                containerName.ifBlank { customArchive?.fileName ?: "Custom RootFS" }
+                            } else {
+                                selectedDistro.name
+                            }
                             WizardPermissionsStep(
                                 selectedDistro = selectedDistro,
                                 onBack = { currentStep = WizardStep.CONFIG },
-                                onStartInstall = startInstallation
+                                onStartInstall = startInstallation,
+                                displayName = effectiveDisplayName
                             )
                         }
 
                         WizardStep.INSTALL -> {
+                            val effectiveDisplayName = if (isCustomRootfsSelected) {
+                                containerName.ifBlank { customArchive?.fileName ?: "Custom RootFS" }
+                            } else {
+                                selectedDistro.name
+                            }
                             WizardInstallStep(
                                 selectedDistro = selectedDistro,
                                 downloadState = downloadState,
@@ -441,7 +526,9 @@ fun WizardScreen(
                                     currentStep = WizardStep.DISTRO
                                 },
                                 onCancel = if (hasExistingContainers) onCancel else null,
-                                onFinish = onFinishWizardClick
+                                onFinish = onFinishWizardClick,
+                                displayName = effectiveDisplayName,
+                                isCustomImport = isCustomRootfsSelected
                             )
                         }
                     }
@@ -453,7 +540,11 @@ fun WizardScreen(
     if (showLogSheet) {
         LoaBottomSheet(
             onDismissRequest = { showLogSheet = false },
-            title = "${selectedDistro.name} Setup Logs",
+            title = if (isCustomRootfsSelected) {
+                "${containerName.ifBlank { "Custom RootFS" }} Setup Logs"
+            } else {
+                "${selectedDistro.name} Setup Logs"
+            },
             subtitle = "${currentLogs.size} log lines"
         ) {
             Surface(
@@ -532,4 +623,32 @@ private fun WizardDownloadingDarkPreview() {
             onFinishWizardClick = {}
         )
     }
+}
+
+private fun resolveArchiveMetadata(context: Context, uri: Uri): CustomRootfsArchive {
+    var displayName: String? = null
+    var sizeBytes = -1L
+    if (uri.scheme == "content") {
+        try {
+            context.contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (nameIdx >= 0) displayName = cursor.getString(nameIdx)
+                    if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) sizeBytes = cursor.getLong(sizeIdx)
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+    val finalName = displayName?.takeIf { it.isNotBlank() }
+        ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+        ?: "custom_rootfs.tar.gz"
+    return CustomRootfsArchive(uri = uri, fileName = finalName, sizeBytes = sizeBytes)
 }

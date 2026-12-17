@@ -15,6 +15,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,6 +36,7 @@ import com.devwithzachary.completelinuxinstaller.model.DistroDefinition
 import com.devwithzachary.completelinuxinstaller.ui.designsystem.LoaMonospaceChip
 import com.devwithzachary.completelinuxinstaller.ui.designsystem.LoaSectionHeader
 import com.devwithzachary.completelinuxinstaller.ui.designsystem.LoaSegmentedGroup
+import com.devwithzachary.completelinuxinstaller.ui.screens.wizard.CustomRootfsArchive
 import com.devwithzachary.completelinuxinstaller.ui.theme.LoaSegmentedSingleShape
 
 @Composable
@@ -50,6 +52,9 @@ fun WizardConfigStep(
     onUserPasswordChange: (String) -> Unit,
     onBack: () -> Unit,
     onNext: () -> Unit,
+    customArchive: CustomRootfsArchive? = null,
+    configureCustomAccounts: Boolean = false,
+    onConfigureCustomAccountsChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var rootPasswordVisible by rememberSaveable { mutableStateOf(false) }
@@ -73,20 +78,52 @@ fun WizardConfigStep(
         }
 
         LoaSegmentedGroup {
-            row(
-                title = selectedDistro.name,
-                subtitle = "Selected distribution",
-                trailingContent = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        LoaMonospaceChip(text = "${selectedDistro.formattedDownloadSize} dl")
-                        LoaMonospaceChip(text = "${selectedDistro.formattedInstalledSize} disk")
+            if (customArchive != null) {
+                row(
+                    title = customArchive.fileName,
+                    subtitle = "Custom RootFS archive",
+                    trailingContent = {
+                        LoaMonospaceChip(text = customArchive.formattedSize)
                     }
-                }
-            )
+                )
+            } else {
+                row(
+                    title = selectedDistro.name,
+                    subtitle = "Selected distribution",
+                    trailingContent = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LoaMonospaceChip(text = "${selectedDistro.formattedDownloadSize} dl")
+                            LoaMonospaceChip(text = "${selectedDistro.formattedInstalledSize} disk")
+                        }
+                    }
+                )
+            }
         }
 
+        if (customArchive != null) {
+            LoaSegmentedGroup {
+                row(
+                    title = "Configure root & user accounts",
+                    subtitle = if (configureCustomAccounts) {
+                        "Set root password and create a regular sudo user"
+                    } else {
+                        "Keep existing accounts in the archive and log in as root"
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = configureCustomAccounts,
+                            onCheckedChange = onConfigureCustomAccountsChange
+                        )
+                    },
+                    onClick = { onConfigureCustomAccountsChange(!configureCustomAccounts) }
+                )
+            }
+        }
+
+        val showAccountFields = customArchive == null || configureCustomAccounts
+
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            LoaSectionHeader(title = "Credentials")
+            LoaSectionHeader(title = if (showAccountFields) "Container & Credentials" else "Container")
 
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -105,74 +142,81 @@ fun WizardConfigStep(
                         onValueChange = onContainerNameChange,
                         label = { Text("Container Display Name") },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                        keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    OutlinedTextField(
-                        value = rootPassword,
-                        onValueChange = onRootPasswordChange,
-                        label = { Text(stringResource(R.string.label_root_password)) },
-                        singleLine = true,
-                        visualTransformation = if (rootPasswordVisible) {
-                            VisualTransformation.None
-                        } else {
-                            PasswordVisualTransformation()
-                        },
                         keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Password,
-                            autoCorrectEnabled = false,
-                            imeAction = ImeAction.Next
+                            imeAction = if (showAccountFields) ImeAction.Next else ImeAction.Done
                         ),
-                        keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
-                        trailingIcon = {
-                            IconButton(onClick = { rootPasswordVisible = !rootPasswordVisible }) {
-                                Icon(
-                                    imageVector = if (rootPasswordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                    contentDescription = "Toggle root password visibility"
-                                )
-                            }
-                        },
+                        keyboardActions = KeyboardActions(
+                            onNext = { focusManager.moveFocus(FocusDirection.Down) },
+                            onDone = { focusManager.clearFocus() }
+                        ),
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    OutlinedTextField(
-                        value = username,
-                        onValueChange = onUsernameChange,
-                        label = { Text(stringResource(R.string.label_regular_username)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                        keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    if (showAccountFields) {
+                        OutlinedTextField(
+                            value = rootPassword,
+                            onValueChange = onRootPasswordChange,
+                            label = { Text(stringResource(R.string.label_root_password)) },
+                            singleLine = true,
+                            visualTransformation = if (rootPasswordVisible) {
+                                VisualTransformation.None
+                            } else {
+                                PasswordVisualTransformation()
+                            },
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Password,
+                                autoCorrectEnabled = false,
+                                imeAction = ImeAction.Next
+                            ),
+                            keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
+                            trailingIcon = {
+                                IconButton(onClick = { rootPasswordVisible = !rootPasswordVisible }) {
+                                    Icon(
+                                        imageVector = if (rootPasswordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        contentDescription = "Toggle root password visibility"
+                                    )
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
 
-                    OutlinedTextField(
-                        value = userPassword,
-                        onValueChange = onUserPasswordChange,
-                        label = { Text(stringResource(R.string.label_regular_password)) },
-                        singleLine = true,
-                        visualTransformation = if (userPasswordVisible) {
-                            VisualTransformation.None
-                        } else {
-                            PasswordVisualTransformation()
-                        },
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Password,
-                            autoCorrectEnabled = false,
-                            imeAction = ImeAction.Done
-                        ),
-                        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-                        trailingIcon = {
-                            IconButton(onClick = { userPasswordVisible = !userPasswordVisible }) {
-                                Icon(
-                                    imageVector = if (userPasswordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                    contentDescription = "Toggle user password visibility"
-                                )
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                        OutlinedTextField(
+                            value = username,
+                            onValueChange = onUsernameChange,
+                            label = { Text(stringResource(R.string.label_regular_username)) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                            keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        OutlinedTextField(
+                            value = userPassword,
+                            onValueChange = onUserPasswordChange,
+                            label = { Text(stringResource(R.string.label_regular_password)) },
+                            singleLine = true,
+                            visualTransformation = if (userPasswordVisible) {
+                                VisualTransformation.None
+                            } else {
+                                PasswordVisualTransformation()
+                            },
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Password,
+                                autoCorrectEnabled = false,
+                                imeAction = ImeAction.Done
+                            ),
+                            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                            trailingIcon = {
+                                IconButton(onClick = { userPasswordVisible = !userPasswordVisible }) {
+                                    Icon(
+                                        imageVector = if (userPasswordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        contentDescription = "Toggle user password visibility"
+                                    )
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
             }
         }

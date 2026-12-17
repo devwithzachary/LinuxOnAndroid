@@ -430,6 +430,18 @@ fun MainAppContent(viewModel: MainViewModel) {
                             onStartInstallDistro = { distroDef, containerName, rootPass, user, userPass ->
                                 viewModel.installDistro(distroDef, containerName, rootPass, user, userPass)
                             },
+                            onStartImportCustomRootfs = { archiveUri, fileName, sizeBytes, containerName, configureAccounts, rootPass, user, userPass ->
+                                viewModel.installCustomRootfs(
+                                    archiveUri = archiveUri,
+                                    archiveFileName = fileName,
+                                    archiveSizeBytes = sizeBytes,
+                                    containerName = containerName,
+                                    configureAccounts = configureAccounts,
+                                    rootPassword = rootPass,
+                                    username = user,
+                                    userPassword = userPass
+                                )
+                            },
                             onConfigureAccountsClick = { rootPass, user, userPass ->
                                 viewModel.configureWizardAccounts(rootPass, user, userPass)
                             },
