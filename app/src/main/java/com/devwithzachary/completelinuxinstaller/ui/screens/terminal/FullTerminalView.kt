@@ -663,6 +663,8 @@ fun FullTerminalView(
                     TerminalSelectionHandle(
                         position = startHandlePos,
                         isStart = true,
+                        viewportWidthPx = widthPx,
+                        viewportHeightPx = heightPx,
                         onDragStart = {
                             dragStartAnchor = Offset(fromC * charWidth + charWidth * 0.5f, startScreenR * charHeight + charHeight * 0.5f)
                             activeDragPixelX = dragStartAnchor.x
@@ -705,6 +707,8 @@ fun FullTerminalView(
                     TerminalSelectionHandle(
                         position = endHandlePos,
                         isStart = false,
+                        viewportWidthPx = widthPx,
+                        viewportHeightPx = heightPx,
                         onDragStart = {
                             dragEndAnchor = Offset(toC * charWidth + charWidth * 0.5f, endScreenR * charHeight + charHeight * 0.5f)
                             activeDragPixelX = dragEndAnchor.x
@@ -986,6 +990,33 @@ fun FullTerminalView(
     }
 }
 
+internal data class SelectionHandleLayout(
+    val offsetX: Float,
+    val offsetY: Float,
+    val leanLeft: Boolean
+)
+
+internal fun computeSelectionHandleLayout(
+    anchorX: Float,
+    anchorY: Float,
+    isStart: Boolean,
+    handleSizePx: Float,
+    viewportWidthPx: Float,
+    viewportHeightPx: Float
+): SelectionHandleLayout {
+    val maxX = (viewportWidthPx - handleSizePx).coerceAtLeast(0f)
+    val maxY = (viewportHeightPx - handleSizePx).coerceAtLeast(0f)
+    val desiredX = anchorX - if (isStart) handleSizePx * 0.75f else handleSizePx * 0.25f
+    val clampedX = desiredX.coerceIn(0f, maxX)
+    val clampedY = anchorY.coerceIn(0f, maxY)
+    val leanLeft = if (isStart) desiredX >= 0f else desiredX > maxX
+    return SelectionHandleLayout(
+        offsetX = clampedX,
+        offsetY = clampedY,
+        leanLeft = leanLeft
+    )
+}
+
 /**
  * Draggable touch handle placed at the beginning or end of selected terminal text.
  */
@@ -993,6 +1024,8 @@ fun FullTerminalView(
 private fun TerminalSelectionHandle(
     position: Offset,
     isStart: Boolean,
+    viewportWidthPx: Float,
+    viewportHeightPx: Float,
     onDragStart: () -> Unit,
     onDrag: (dragDelta: Offset) -> Unit,
     onDragEnd: () -> Unit,
@@ -1001,6 +1034,14 @@ private fun TerminalSelectionHandle(
     val handleTouchSize = 44.dp
     val handleTouchSizePx = with(LocalDensity.current) { handleTouchSize.toPx() }
     val primaryColor = MaterialTheme.colorScheme.primary
+    val layout = computeSelectionHandleLayout(
+        anchorX = position.x,
+        anchorY = position.y,
+        isStart = isStart,
+        handleSizePx = handleTouchSizePx,
+        viewportWidthPx = viewportWidthPx,
+        viewportHeightPx = viewportHeightPx
+    )
 
     val currentOnDragStart by rememberUpdatedState(onDragStart)
     val currentOnDrag by rememberUpdatedState(onDrag)
@@ -1011,8 +1052,8 @@ private fun TerminalSelectionHandle(
     Box(
         modifier = modifier
             .offset(
-                x = with(LocalDensity.current) { (position.x - (if (isStart) handleTouchSizePx * 0.75f else handleTouchSizePx * 0.25f)).toDp() },
-                y = with(LocalDensity.current) { position.y.toDp() }
+                x = with(LocalDensity.current) { layout.offsetX.toDp() },
+                y = with(LocalDensity.current) { layout.offsetY.toDp() }
             )
             .size(handleTouchSize)
             .pointerInput(isStart) {
@@ -1039,13 +1080,13 @@ private fun TerminalSelectionHandle(
             val w = size.width
             val h = size.height
             val radius = w * 0.32f
-            val anchorX = if (isStart) w * 0.75f else w * 0.25f
+            val anchorX = if (layout.leanLeft) w * 0.75f else w * 0.25f
             val anchorY = 0f
             val circleCenterX = w * 0.5f
             val circleCenterY = h * 0.55f
 
             val path = Path().apply {
-                if (isStart) {
+                if (layout.leanLeft) {
                     moveTo(anchorX, anchorY)
                     lineTo(anchorX, circleCenterY)
                     arcTo(
