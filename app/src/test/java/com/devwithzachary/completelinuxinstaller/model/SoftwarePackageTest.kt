@@ -359,6 +359,7 @@ class SoftwarePackageTest {
         val pacmanCmd = buildInitdInstallCommand(PackageManagerType.PACMAN)
         assertNotNull("initd must support Pacman distros", pacmanCmd)
         assertTrue("Pacman bootstrap must use pacman", pacmanCmd!!.contains("pacman -Sy --noconfirm"))
+        assertTrue("Pacman bootstrap must pass --overwrite \"*\"", pacmanCmd.contains("--overwrite \"*\""))
 
         assertNull("initd must not install on APK distros", buildInitdInstallCommand(PackageManagerType.APK))
         assertNull("initd must not install on XBPS distros", buildInitdInstallCommand(PackageManagerType.XBPS))
@@ -371,6 +372,7 @@ class SoftwarePackageTest {
         assertFalse("shim must be POSIX sh (no bashisms)", shim.contains("[["))
         assertTrue("shim must be POSIX sh shebang", shim.startsWith("#!/bin/sh"))
         assertTrue("shim must retry the daemon before giving up", shim.contains("start_daemon"))
+        assertTrue("shim must respect LOA_NO_INITD_AUTOSTART", shim.contains("LOA_NO_INITD_AUTOSTART"))
     }
 
     @Test

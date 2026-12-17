@@ -737,6 +737,7 @@ class RootfsManager(private val context: Context, private val pRootEngine: PRoot
             env["DEBIAN_PRIORITY"] = "critical"
             env["UCF_FORCE_CONFFOLD"] = "1"
             env["NEEDRESTART_MODE"] = "a"
+            env["LOA_NO_INITD_AUTOSTART"] = "1"
 
             pb.redirectErrorStream(true)
             val proc = pb.start()
@@ -1094,6 +1095,7 @@ class RootfsManager(private val context: Context, private val pRootEngine: PRoot
             env["DEBIAN_PRIORITY"] = "critical"
             env["UCF_FORCE_CONFFOLD"] = "1"
             env["NEEDRESTART_MODE"] = "a"
+            env["LOA_NO_INITD_AUTOSTART"] = "1"
 
             pb.redirectErrorStream(true)
             val proc = pb.start()

@@ -180,6 +180,7 @@ class SoftwareInstaller(private val pRootEngine: PRootEngine) {
             env["UCF_FORCE_CONFFOLD"] = "1"
             env["NEEDRESTART_MODE"] = "a"
             env["PYTHONUNBUFFERED"] = "1"
+            env["LOA_NO_INITD_AUTOSTART"] = "1"
 
             pb.redirectErrorStream(true)
             val process = pb.start()

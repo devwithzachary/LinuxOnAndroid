@@ -72,6 +72,11 @@ fun buildInitdShim(): String = listOf(
     "    exec \"\$CLIENT\" \"\$@\"",
     "fi",
     "",
+    "# Avoid spawning a lingering initd daemon inside one-shot package installer PRoot processes.",
+    "if [ \"\${LOA_NO_INITD_AUTOSTART:-0}\" = \"1\" ]; then",
+    "    exit 0",
+    "fi",
+    "",
     "start_daemon",
     "",
     "if alive; then",
@@ -123,7 +128,7 @@ fun buildInitdInstallCommand(packageManager: PackageManagerType): String? {
         PackageManagerType.DNF ->
             "{ command -v curl >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1 || dnf install -y curl python3; } && \\"
         PackageManagerType.PACMAN ->
-            "{ command -v curl >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1 || pacman -Sy --noconfirm --needed curl python3; } && \\"
+            "{ command -v curl >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1 || pacman -Sy --noconfirm --overwrite \"*\" --needed curl python3; } && \\"
         PackageManagerType.APK, PackageManagerType.XBPS -> return null
     }
     return bootstrap + "\n" + initdInstallSteps()
