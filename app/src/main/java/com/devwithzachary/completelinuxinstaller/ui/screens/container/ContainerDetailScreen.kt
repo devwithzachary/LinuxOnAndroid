@@ -115,6 +115,8 @@ fun ContainerDetailScreen(
     onToggleVncLanAccess: (containerId: String, enabled: Boolean) -> Unit = { _, _ -> },
     onRegenerateVncPassword: (containerId: String) -> Unit = {},
     onSetVncPassword: (password: String, containerId: String) -> Unit = { _, _ -> },
+    existingContainerNames: List<String> = emptyList(),
+    onCloneContainer: (containerId: String, newName: String) -> Unit = { _, _ -> },
     onRefreshMetrics: () -> Unit = {}
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -334,6 +336,8 @@ fun ContainerDetailScreen(
                         onToggleVncLanAccess = { enabled -> onToggleVncLanAccess(container.id, enabled) },
                         onRegenerateVncPassword = { onRegenerateVncPassword(container.id) },
                         onSetVncPassword = { pwd -> onSetVncPassword(pwd, container.id) },
+                        existingContainerNames = existingContainerNames,
+                        onCloneContainer = { newName -> onCloneContainer(container.id, newName) },
                         onDeleteContainer = { onDeleteContainer(container.id) }
                     )
                 }

@@ -470,6 +470,52 @@ class ContainerManager(private val context: Context) {
         saveContainersToPrefs(updated)
     }
 
+    fun createClonedContainerEntry(
+        source: ContainerInstance,
+        newId: String,
+        newName: String
+    ): ContainerInstance {
+        val containerDir = File(containersBaseDir, newId)
+        val rootfsDir = File(containerDir, "rootfs").apply { mkdirs() }
+
+        val assignedFolders = _containers.value
+            .mapNotNull { it.externalFolderName.takeIf { f -> f.isNotBlank() } }
+            .toSet()
+        val effectiveName = newName.trim().ifBlank { "${source.name} Copy" }
+        val externalFolder = formatExternalFolderName(effectiveName, assignedFolders)
+
+        val cloned = ContainerInstance(
+            id = newId,
+            name = effectiveName,
+            distroId = source.distroId,
+            distroName = source.distroName,
+            rootDirPath = rootfsDir.absolutePath,
+            installedAt = System.currentTimeMillis(),
+            isDefault = false,
+            storageUsedMb = source.storageUsedMb,
+            defaultUser = source.defaultUser,
+            defaultShell = source.defaultShell,
+            packageManager = source.packageManager,
+            colorHex = source.colorHex,
+            externalFolderName = externalFolder,
+            userPassword = source.userPassword,
+            webTerminalLanAccess = source.webTerminalLanAccess,
+            codeServerLanAccess = source.codeServerLanAccess,
+            codeServerPassword = source.codeServerPassword,
+            vncLanAccess = source.vncLanAccess,
+            vncPassword = source.vncPassword
+        )
+        try {
+            cloned.getExternalDirectory(context)
+        } catch (_: Exception) {}
+
+        val updated = _containers.value.toMutableList()
+        updated.removeAll { it.id == newId }
+        updated.add(cloned)
+        saveContainersToPrefs(updated)
+        return cloned
+    }
+
     fun setContainerDefaultUser(containerId: String, username: String) {
         val target = getContainer(containerId) ?: return
         val updated = target.copy(defaultUser = username)

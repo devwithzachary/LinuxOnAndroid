@@ -63,6 +63,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.devwithzachary.completelinuxinstaller.BuildConfig
+import com.devwithzachary.completelinuxinstaller.engine.RootfsCloner
 import com.devwithzachary.completelinuxinstaller.engine.RootfsMigrationManager
 import com.devwithzachary.completelinuxinstaller.engine.UpgradeState
 import com.devwithzachary.completelinuxinstaller.model.ContainerInstance
@@ -74,6 +75,7 @@ import com.devwithzachary.completelinuxinstaller.ui.designsystem.LoaSegmentedGro
 import com.devwithzachary.completelinuxinstaller.ui.designsystem.LoaStatusBadge
 import com.devwithzachary.completelinuxinstaller.ui.designsystem.LoaStatusTone
 import com.devwithzachary.completelinuxinstaller.ui.screens.container.settings.AddUserSheet
+import com.devwithzachary.completelinuxinstaller.ui.screens.container.settings.CloneContainerSheet
 import com.devwithzachary.completelinuxinstaller.ui.screens.container.settings.CodeServerPasswordSheet
 import com.devwithzachary.completelinuxinstaller.ui.screens.container.settings.DnsConfigSheet
 import com.devwithzachary.completelinuxinstaller.ui.screens.container.settings.ExportExternalFileSheet
@@ -115,6 +117,8 @@ fun SettingsTabContent(
     onToggleVncLanAccess: (Boolean) -> Unit = {},
     onRegenerateVncPassword: () -> Unit = {},
     onSetVncPassword: (String) -> Unit = {},
+    existingContainerNames: List<String> = emptyList(),
+    onCloneContainer: (newName: String) -> Unit = {},
     onDeleteContainer: () -> Unit
 ) {
     val context = LocalContext.current
@@ -134,6 +138,7 @@ fun SettingsTabContent(
     var showDnsSheet by remember { mutableStateOf(false) }
     var showCodeServerPasswordSheet by remember { mutableStateOf(false) }
     var showVncPasswordSheet by remember { mutableStateOf(false) }
+    var showCloneContainerSheet by remember { mutableStateOf(false) }
     var showDeleteContainerDialog by remember { mutableStateOf(false) }
 
     val exportBackupLauncher = rememberLauncherForActivityResult(
@@ -493,9 +498,9 @@ fun SettingsTabContent(
                 }
             }
 
-            // 4. Backup & Upgrade
+            // 4. Clone, Backup & Upgrade
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                LoaSectionHeader(title = "Backup & Upgrade")
+                LoaSectionHeader(title = "Clone, Backup & Upgrade")
 
                 LoaSegmentedGroup {
                     val isUpgrading = upgradeState is UpgradeState.Upgrading
@@ -526,6 +531,34 @@ fun SettingsTabContent(
                     )
 
                     val isBackingUp = backupState is BackupState.Processing
+                    row(
+                        title = "Clone Container",
+                        subtitle = if (isBackingUp) {
+                            (backupState as BackupState.Processing).message
+                        } else {
+                            "Duplicate this container before risky upgrades or experiments"
+                        },
+                        leadingIcon = Icons.Rounded.ContentCopy,
+                        enabled = !isBackingUp,
+                        trailingContent = {
+                            if (isBackingUp) {
+                                val pct = (backupState as BackupState.Processing).progressPercent
+                                LoaProgressRing(
+                                    progress = if (pct >= 0) pct / 100f else null,
+                                    size = 28.dp,
+                                    strokeWidth = 3.dp
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        },
+                        onClick = { showCloneContainerSheet = true }
+                    )
+
                     row(
                         title = "Export Backup (.tar.gz)",
                         subtitle = if (isBackingUp) {
@@ -687,6 +720,15 @@ fun SettingsTabContent(
         )
     }
 
+    if (showCloneContainerSheet) {
+        CloneContainerSheet(
+            container = container,
+            suggestedName = RootfsCloner.suggestCloneName(container.name, existingContainerNames),
+            onConfirmClone = onCloneContainer,
+            onDismiss = { showCloneContainerSheet = false }
+        )
+    }
+
     if (upgradeState is UpgradeState.Success || upgradeState is UpgradeState.Error) {
         UpgradeResultSheet(
             containerName = container.name,
@@ -814,6 +856,8 @@ fun ContainerDetailSettingsTab(
     onToggleVncLanAccess: (Boolean) -> Unit = {},
     onRegenerateVncPassword: () -> Unit = {},
     onSetVncPassword: (String) -> Unit = {},
+    existingContainerNames: List<String> = emptyList(),
+    onCloneContainer: (newName: String) -> Unit = {},
     onDeleteContainer: () -> Unit
 ) = SettingsTabContent(
     container = container,
@@ -845,5 +889,7 @@ fun ContainerDetailSettingsTab(
     onToggleVncLanAccess = onToggleVncLanAccess,
     onRegenerateVncPassword = onRegenerateVncPassword,
     onSetVncPassword = onSetVncPassword,
+    existingContainerNames = existingContainerNames,
+    onCloneContainer = onCloneContainer,
     onDeleteContainer = onDeleteContainer
 )

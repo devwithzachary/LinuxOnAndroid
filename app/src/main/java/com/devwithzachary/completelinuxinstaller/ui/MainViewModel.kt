@@ -1891,6 +1891,72 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _backupState.value = BackupState.Idle
     }
 
+    fun cloneContainer(
+        sourceContainerId: String,
+        requestedName: String = "",
+        onCloned: ((ContainerInstance) -> Unit)? = null
+    ) {
+        val source = containerManager.getContainer(sourceContainerId) ?: return
+        val existingNames = containerManager.getAllContainers().map { it.name }
+        val cloneName = requestedName.trim().ifBlank {
+            com.devwithzachary.completelinuxinstaller.engine.RootfsCloner.suggestCloneName(source.name, existingNames)
+        }
+
+        viewModelScope.launch {
+            _backupState.value = BackupState.Processing("Checking storage space for $cloneName...", 0)
+            var newId: String? = null
+            try {
+                val sourceMb = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    rootfsManager.getStorageUsedMbForDir(source.rootDir).coerceAtLeast(source.storageUsedMb)
+                }
+                val statPath = source.rootDir.parentFile?.absolutePath ?: getApplication<Application>().filesDir.absolutePath
+                val availableBytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    android.os.StatFs(statPath).availableBytes
+                }
+                val requiredBytes = sourceMb * 1024L * 1024L + 128L * 1024L * 1024L
+                if (availableBytes < requiredBytes) {
+                    val availMb = availableBytes / (1024L * 1024L)
+                    _backupState.value = BackupState.Error(
+                        "Not enough free storage to clone ${source.name} (needs ~${sourceMb} MB, $availMb MB available)."
+                    )
+                    return@launch
+                }
+
+                val createdId = "container_" + System.currentTimeMillis()
+                newId = createdId
+                val cloned = containerManager.createClonedContainerEntry(source, createdId, cloneName)
+
+                com.devwithzachary.completelinuxinstaller.engine.RootfsCloner.cloneRootfs(
+                    sourceDir = source.rootDir,
+                    destDir = cloned.rootDir,
+                    newContainerName = cloneName,
+                    expectedTotalBytes = sourceMb * 1024L * 1024L
+                ) { msg, pct ->
+                    _backupState.value = BackupState.Processing(msg, pct)
+                }
+
+                val actualMb = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    rootfsManager.getStorageUsedMbForDir(cloned.rootDir)
+                }
+                val updatedClone = cloned.copy(storageUsedMb = actualMb)
+                containerManager.updateContainer(updatedClone)
+                refreshStatus()
+                _backupState.value = BackupState.Success("Cloned \"${source.name}\" to \"$cloneName\"!")
+                onCloned?.invoke(updatedClone)
+            } catch (e: Exception) {
+                Log.e("MainViewModel", "Error cloning container $sourceContainerId", e)
+                val failedId = newId
+                if (failedId != null) {
+                    try {
+                        containerManager.deleteContainer(failedId)
+                        refreshStatus()
+                    } catch (_: Exception) {}
+                }
+                _backupState.value = BackupState.Error("Clone failed: ${e.message ?: e.javaClass.simpleName}")
+            }
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
         billingManager.destroy()

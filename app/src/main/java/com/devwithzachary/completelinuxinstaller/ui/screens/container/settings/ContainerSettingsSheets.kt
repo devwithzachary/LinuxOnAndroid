@@ -700,3 +700,63 @@ internal fun UpgradeResultSheet(
         }
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun CloneContainerSheet(
+    container: ContainerInstance,
+    suggestedName: String,
+    onConfirmClone: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var cloneName by remember(suggestedName) { mutableStateOf(suggestedName) }
+    val sizeLabel = if (container.storageUsedMb >= 1024L) {
+        String.format(java.util.Locale.US, "~%.1f GB", container.storageUsedMb / 1024.0)
+    } else if (container.storageUsedMb > 0L) {
+        "~${container.storageUsedMb} MB"
+    } else {
+        "Unknown"
+    }
+
+    LoaBottomSheet(
+        onDismissRequest = onDismiss,
+        title = "Clone Container",
+        subtitle = "Duplicate rootfs, packages, accounts, and settings into an independent container"
+    ) {
+        OutlinedTextField(
+            value = cloneName,
+            onValueChange = { cloneName = it },
+            label = { Text("New Container Name") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Text(
+            text = "Source: ${container.name} (${container.distroName})\nEstimated disk space needed: $sizeLabel. The /external shared folder starts fresh for the cloned container.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Spacer(modifier = Modifier.weight(1f))
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+            Button(
+                onClick = {
+                    val trimmed = cloneName.trim()
+                    if (trimmed.isNotEmpty()) {
+                        onConfirmClone(trimmed)
+                        onDismiss()
+                    }
+                },
+                enabled = cloneName.trim().isNotEmpty()
+            ) {
+                Text("Clone Container")
+            }
+        }
+    }
+}

@@ -589,6 +589,10 @@ fun MainAppContent(viewModel: MainViewModel) {
                                 onSetVncPassword = { pwd, containerId ->
                                     viewModel.setVncPassword(containerId, pwd)
                                 },
+                                existingContainerNames = dashboardState.containers.map { it.name },
+                                onCloneContainer = { containerId, newName ->
+                                    viewModel.cloneContainer(containerId, newName)
+                                },
                                 onRefreshMetrics = {
                                     viewModel.triggerMetricsRefresh()
                                 }
