@@ -8,17 +8,20 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
@@ -42,6 +45,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -897,6 +901,263 @@ internal fun AutoStartProfileSheet(
                 }
             ) {
                 Text("Save")
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DiskSpaceAnalyzerSheet(
+    container: ContainerInstance,
+    onAnalyzeStorage: suspend () -> com.devwithzachary.completelinuxinstaller.engine.DiskSpaceReport,
+    onCleanCaches: suspend (Set<String>) -> com.devwithzachary.completelinuxinstaller.engine.CacheCleanupResult,
+    onDismiss: () -> Unit
+) {
+    val coroutineScope = rememberCoroutineScope()
+    var report by remember { mutableStateOf<com.devwithzachary.completelinuxinstaller.engine.DiskSpaceReport?>(null) }
+    var isScanning by remember { mutableStateOf(true) }
+    var isCleaning by remember { mutableStateOf(false) }
+    var selectedTargetIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var cleanupBanner by remember { mutableStateOf<String?>(null) }
+
+    fun applyReport(newReport: com.devwithzachary.completelinuxinstaller.engine.DiskSpaceReport) {
+        report = newReport
+        selectedTargetIds = newReport.cacheTargets
+            .filter { it.defaultSelected && it.bytes > 0L }
+            .map { it.id }
+            .toSet()
+    }
+
+    androidx.compose.runtime.LaunchedEffect(container.id) {
+        isScanning = true
+        applyReport(onAnalyzeStorage())
+        isScanning = false
+    }
+
+    val activeReport = report
+    val selectedBytes = activeReport?.cacheTargets
+        ?.filter { it.id in selectedTargetIds }
+        ?.sumOf { it.bytes }
+        ?: 0L
+
+    LoaBottomSheet(
+        onDismissRequest = onDismiss,
+        title = "Disk Space & Cache Cleaner",
+        subtitle = "${container.name} (${container.packageManager.displayName})"
+    ) {
+        if (isScanning && activeReport == null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 24.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                Spacer(modifier = Modifier.size(12.dp))
+                Text("Analyzing container storage...", style = MaterialTheme.typography.bodyMedium)
+            }
+        } else if (activeReport != null) {
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Total Used: ${com.devwithzachary.completelinuxinstaller.engine.DiskSpaceAnalyzer.formatBytes(activeReport.totalBytes)}",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            text = "Reclaimable: ${com.devwithzachary.completelinuxinstaller.engine.DiskSpaceAnalyzer.formatBytes(activeReport.totalReclaimableBytes)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    IconButton(
+                        enabled = !isScanning && !isCleaning,
+                        onClick = {
+                            coroutineScope.launch {
+                                isScanning = true
+                                applyReport(onAnalyzeStorage())
+                                isScanning = false
+                            }
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Refresh storage scan"
+                        )
+                    }
+                }
+            }
+
+            if (!cleanupBanner.isNullOrBlank()) {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = cleanupBanner!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (activeReport.categories.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = "Storage Breakdown",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    items(activeReport.categories, key = { it.id }) { cat ->
+                        val ratio = if (activeReport.totalBytes > 0L) {
+                            (cat.bytes.toFloat() / activeReport.totalBytes.toFloat()).coerceIn(0f, 1f)
+                        } else 0f
+                        val pct = (ratio * 100f).toInt()
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = cat.label,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Text(
+                                    text = "${com.devwithzachary.completelinuxinstaller.engine.DiskSpaceAnalyzer.formatBytes(cat.bytes)} ($pct%)",
+                                    style = LoaMonoTextStyle,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            androidx.compose.material3.LinearProgressIndicator(
+                                progress = { ratio },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    Text(
+                        text = "Cache Cleaner",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+
+                items(activeReport.cacheTargets, key = { it.id }) { target ->
+                    val checked = target.id in selectedTargetIds
+                    Surface(
+                        onClick = {
+                            if (!isCleaning) {
+                                selectedTargetIds = if (checked) selectedTargetIds - target.id else selectedTargetIds + target.id
+                            }
+                        },
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            androidx.compose.material3.Checkbox(
+                                checked = checked,
+                                enabled = !isCleaning,
+                                onCheckedChange = { isChecked ->
+                                    selectedTargetIds = if (isChecked) selectedTargetIds + target.id else selectedTargetIds - target.id
+                                }
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = target.title,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Text(
+                                    text = target.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            com.devwithzachary.completelinuxinstaller.ui.designsystem.LoaMonospaceChip(
+                                text = com.devwithzachary.completelinuxinstaller.engine.DiskSpaceAnalyzer.formatBytes(target.bytes)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Spacer(modifier = Modifier.weight(1f))
+                TextButton(onClick = onDismiss, enabled = !isCleaning) {
+                    Text("Close")
+                }
+                Button(
+                    enabled = !isCleaning && !isScanning && selectedBytes > 0L,
+                    onClick = {
+                        coroutineScope.launch {
+                            isCleaning = true
+                            val res = onCleanCaches(selectedTargetIds)
+                            applyReport(res.updatedReport)
+                            cleanupBanner = "Reclaimed ${com.devwithzachary.completelinuxinstaller.engine.DiskSpaceAnalyzer.formatBytes(res.bytesReclaimed)} (${res.filesRemoved} items removed)"
+                            isCleaning = false
+                        }
+                    }
+                ) {
+                    Text(
+                        if (isCleaning) {
+                            "Cleaning..."
+                        } else if (selectedBytes > 0L) {
+                            "Clean (${com.devwithzachary.completelinuxinstaller.engine.DiskSpaceAnalyzer.formatBytes(selectedBytes)})"
+                        } else {
+                            "Nothing Selected"
+                        }
+                    )
+                }
             }
         }
     }

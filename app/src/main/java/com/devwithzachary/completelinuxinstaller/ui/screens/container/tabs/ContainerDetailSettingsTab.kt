@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudUpload
@@ -64,6 +65,8 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.devwithzachary.completelinuxinstaller.BuildConfig
+import com.devwithzachary.completelinuxinstaller.engine.CacheCleanupResult
+import com.devwithzachary.completelinuxinstaller.engine.DiskSpaceReport
 import com.devwithzachary.completelinuxinstaller.engine.RootfsCloner
 import com.devwithzachary.completelinuxinstaller.engine.RootfsMigrationManager
 import com.devwithzachary.completelinuxinstaller.engine.UpgradeState
@@ -80,6 +83,7 @@ import com.devwithzachary.completelinuxinstaller.ui.screens.container.settings.A
 import com.devwithzachary.completelinuxinstaller.ui.screens.container.settings.AutoStartProfileSheet
 import com.devwithzachary.completelinuxinstaller.ui.screens.container.settings.CloneContainerSheet
 import com.devwithzachary.completelinuxinstaller.ui.screens.container.settings.CodeServerPasswordSheet
+import com.devwithzachary.completelinuxinstaller.ui.screens.container.settings.DiskSpaceAnalyzerSheet
 import com.devwithzachary.completelinuxinstaller.ui.screens.container.settings.DnsConfigSheet
 import com.devwithzachary.completelinuxinstaller.ui.screens.container.settings.ExportExternalFileSheet
 import com.devwithzachary.completelinuxinstaller.ui.screens.container.settings.RootPasswordSheet
@@ -125,6 +129,10 @@ fun SettingsTabContent(
     sshPort: Int = 2222,
     onSetAutoStartProfile: (serviceIds: List<String>, customCommand: String) -> Unit = { _, _ -> },
     onRunAutoStartProfileNow: () -> Unit = {},
+    onAnalyzeStorage: suspend () -> DiskSpaceReport = { DiskSpaceReport(0L, emptyList(), emptyList()) },
+    onCleanCaches: suspend (Set<String>) -> CacheCleanupResult = {
+        CacheCleanupResult(0L, 0, DiskSpaceReport(0L, emptyList(), emptyList()))
+    },
     onDeleteContainer: () -> Unit
 ) {
     val context = LocalContext.current
@@ -145,6 +153,7 @@ fun SettingsTabContent(
     var showCodeServerPasswordSheet by remember { mutableStateOf(false) }
     var showVncPasswordSheet by remember { mutableStateOf(false) }
     var showAutoStartSheet by remember { mutableStateOf(false) }
+    var showDiskAnalyzerSheet by remember { mutableStateOf(false) }
     var showCloneContainerSheet by remember { mutableStateOf(false) }
     var showDeleteContainerDialog by remember { mutableStateOf(false) }
 
@@ -301,6 +310,26 @@ fun SettingsTabContent(
                 LoaSectionHeader(title = "Storage")
 
                 LoaSegmentedGroup {
+                    row(
+                        title = "Disk Space Analyzer & Cache Cleaner",
+                        subtitle = "View storage breakdown and clear ${container.packageManager.displayName} & app caches",
+                        leadingIcon = Icons.Rounded.CleaningServices,
+                        trailingContent = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                LoaMonospaceChip(text = formatSettingsStorage(container.storageUsedMb))
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        },
+                        onClick = { showDiskAnalyzerSheet = true }
+                    )
+
                     row(
                         title = "Shared Folder (/external)",
                         subtitle = externalDisplayPath,
@@ -768,6 +797,15 @@ fun SettingsTabContent(
         )
     }
 
+    if (showDiskAnalyzerSheet) {
+        DiskSpaceAnalyzerSheet(
+            container = container,
+            onAnalyzeStorage = onAnalyzeStorage,
+            onCleanCaches = onCleanCaches,
+            onDismiss = { showDiskAnalyzerSheet = false }
+        )
+    }
+
     if (showCloneContainerSheet) {
         CloneContainerSheet(
             container = container,
@@ -909,6 +947,10 @@ fun ContainerDetailSettingsTab(
     sshPort: Int = 2222,
     onSetAutoStartProfile: (serviceIds: List<String>, customCommand: String) -> Unit = { _, _ -> },
     onRunAutoStartProfileNow: () -> Unit = {},
+    onAnalyzeStorage: suspend () -> DiskSpaceReport = { DiskSpaceReport(0L, emptyList(), emptyList()) },
+    onCleanCaches: suspend (Set<String>) -> CacheCleanupResult = {
+        CacheCleanupResult(0L, 0, DiskSpaceReport(0L, emptyList(), emptyList()))
+    },
     onDeleteContainer: () -> Unit
 ) = SettingsTabContent(
     container = container,
@@ -945,5 +987,7 @@ fun ContainerDetailSettingsTab(
     sshPort = sshPort,
     onSetAutoStartProfile = onSetAutoStartProfile,
     onRunAutoStartProfileNow = onRunAutoStartProfileNow,
+    onAnalyzeStorage = onAnalyzeStorage,
+    onCleanCaches = onCleanCaches,
     onDeleteContainer = onDeleteContainer
 )

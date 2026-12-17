@@ -600,6 +600,12 @@ fun MainAppContent(viewModel: MainViewModel) {
                                     viewModel.runContainerAutoStartProfileNow(containerId)
                                     currentScreen = AppScreen.TERMINAL
                                 },
+                                onAnalyzeStorage = { containerId ->
+                                    viewModel.analyzeContainerStorage(containerId)
+                                },
+                                onCleanCaches = { containerId, targetIds ->
+                                    viewModel.cleanContainerCaches(containerId, targetIds)
+                                },
                                 onRefreshMetrics = {
                                     viewModel.triggerMetricsRefresh()
                                 }

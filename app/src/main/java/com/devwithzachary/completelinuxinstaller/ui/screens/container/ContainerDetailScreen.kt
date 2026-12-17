@@ -119,6 +119,16 @@ fun ContainerDetailScreen(
     onCloneContainer: (containerId: String, newName: String) -> Unit = { _, _ -> },
     onSetAutoStartProfile: (containerId: String, serviceIds: List<String>, customCommand: String) -> Unit = { _, _, _ -> },
     onRunAutoStartProfileNow: (containerId: String) -> Unit = {},
+    onAnalyzeStorage: suspend (containerId: String) -> com.devwithzachary.completelinuxinstaller.engine.DiskSpaceReport = {
+        com.devwithzachary.completelinuxinstaller.engine.DiskSpaceReport(0L, emptyList(), emptyList())
+    },
+    onCleanCaches: suspend (containerId: String, targetIds: Set<String>) -> com.devwithzachary.completelinuxinstaller.engine.CacheCleanupResult = { _, _ ->
+        com.devwithzachary.completelinuxinstaller.engine.CacheCleanupResult(
+            0L,
+            0,
+            com.devwithzachary.completelinuxinstaller.engine.DiskSpaceReport(0L, emptyList(), emptyList())
+        )
+    },
     onRefreshMetrics: () -> Unit = {}
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -345,6 +355,8 @@ fun ContainerDetailScreen(
                             onSetAutoStartProfile(container.id, ids, customCmd)
                         },
                         onRunAutoStartProfileNow = { onRunAutoStartProfileNow(container.id) },
+                        onAnalyzeStorage = { onAnalyzeStorage(container.id) },
+                        onCleanCaches = { targetIds -> onCleanCaches(container.id, targetIds) },
                         onDeleteContainer = { onDeleteContainer(container.id) }
                     )
                 }

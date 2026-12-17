@@ -1961,6 +1961,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _backupState.value = BackupState.Idle
     }
 
+    suspend fun analyzeContainerStorage(containerId: String): com.devwithzachary.completelinuxinstaller.engine.DiskSpaceReport {
+        val container = containerManager.getContainer(containerId)
+            ?: containerManager.getDefaultContainer()
+            ?: return com.devwithzachary.completelinuxinstaller.engine.DiskSpaceReport(0L, emptyList(), emptyList())
+        return com.devwithzachary.completelinuxinstaller.engine.DiskSpaceAnalyzer.analyze(
+            rootfsDir = container.rootDir,
+            packageManager = container.packageManager
+        )
+    }
+
+    suspend fun cleanContainerCaches(
+        containerId: String,
+        targetIds: Set<String>
+    ): com.devwithzachary.completelinuxinstaller.engine.CacheCleanupResult {
+        val container = containerManager.getContainer(containerId)
+            ?: containerManager.getDefaultContainer()
+            ?: return com.devwithzachary.completelinuxinstaller.engine.CacheCleanupResult(
+                bytesReclaimed = 0L,
+                filesRemoved = 0,
+                updatedReport = com.devwithzachary.completelinuxinstaller.engine.DiskSpaceReport(0L, emptyList(), emptyList())
+            )
+        val result = com.devwithzachary.completelinuxinstaller.engine.DiskSpaceAnalyzer.cleanCaches(
+            rootfsDir = container.rootDir,
+            packageManager = container.packageManager,
+            targetIds = targetIds
+        )
+        val newMb = rootfsManager.getStorageUsedMbForDir(container.rootDir)
+        containerManager.updateContainer(container.copy(storageUsedMb = newMb))
+        refreshStatus()
+        return result
+    }
+
     fun cloneContainer(
         sourceContainerId: String,
         requestedName: String = "",
