@@ -760,3 +760,144 @@ internal fun CloneContainerSheet(
         }
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AutoStartProfileSheet(
+    container: ContainerInstance,
+    sshPort: Int,
+    onSaveProfile: (serviceIds: List<String>, customCommand: String) -> Unit,
+    onRunProfileNow: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val isInspection = androidx.compose.ui.platform.LocalInspectionMode.current
+
+    var selectedIds by remember(container.id, container.autoStartServices) {
+        mutableStateOf(container.autoStartServices.toSet())
+    }
+    var customCmd by remember(container.id, container.autoStartCustomCommand) {
+        mutableStateOf(container.autoStartCustomCommand)
+    }
+
+    val servicesWithStatus = remember(container.rootDirPath, isInspection) {
+        com.devwithzachary.completelinuxinstaller.model.ServiceAutoStartCatalog.ALL_SERVICES
+            .map { svc ->
+                val installed = if (isInspection) {
+                    svc.id == "openssh_server"
+                } else {
+                    com.devwithzachary.completelinuxinstaller.model.ServiceAutoStartCatalog.isServiceInstalled(
+                        container.rootDir,
+                        svc
+                    )
+                }
+                svc to installed
+            }
+            .sortedByDescending { it.second }
+    }
+
+    LoaBottomSheet(
+        onDismissRequest = onDismiss,
+        title = "Service Auto-Start Profile",
+        subtitle = "Services to start automatically when ${container.name} launches"
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 300.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            items(servicesWithStatus, key = { it.first.id }) { (svc, installed) ->
+                val isChecked = svc.id in selectedIds
+                val portLabel = if (svc.id == "openssh_server") ":$sshPort" else svc.defaultPortLabel
+                Surface(
+                    onClick = {
+                        selectedIds = if (isChecked) selectedIds - svc.id else selectedIds + svc.id
+                    },
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = svc.name,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                com.devwithzachary.completelinuxinstaller.ui.designsystem.LoaMonospaceChip(
+                                    text = portLabel
+                                )
+                            }
+                            Text(
+                                text = if (installed) svc.description else "${svc.description} (not installed)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = isChecked,
+                            onCheckedChange = { checked ->
+                                selectedIds = if (checked) selectedIds + svc.id else selectedIds - svc.id
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        OutlinedTextField(
+            value = customCmd,
+            onValueChange = { customCmd = it },
+            label = { Text("Custom Startup Command (optional)") },
+            placeholder = { Text("e.g. python3 -m http.server 9000") },
+            singleLine = false,
+            maxLines = 3,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (selectedIds.isNotEmpty() || customCmd.isNotBlank()) {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = {
+                        onSaveProfile(selectedIds.toList(), customCmd)
+                        onRunProfileNow()
+                        onDismiss()
+                    }
+                ) {
+                    Text("Run Now")
+                }
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+            Button(
+                onClick = {
+                    onSaveProfile(selectedIds.toList(), customCmd)
+                    onDismiss()
+                }
+            ) {
+                Text("Save")
+            }
+        }
+    }
+}

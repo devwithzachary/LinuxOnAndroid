@@ -593,6 +593,13 @@ fun MainAppContent(viewModel: MainViewModel) {
                                 onCloneContainer = { containerId, newName ->
                                     viewModel.cloneContainer(containerId, newName)
                                 },
+                                onSetAutoStartProfile = { containerId, serviceIds, customCmd ->
+                                    viewModel.setContainerAutoStartProfile(containerId, serviceIds, customCmd)
+                                },
+                                onRunAutoStartProfileNow = { containerId ->
+                                    viewModel.runContainerAutoStartProfileNow(containerId)
+                                    currentScreen = AppScreen.TERMINAL
+                                },
                                 onRefreshMetrics = {
                                     viewModel.triggerMetricsRefresh()
                                 }

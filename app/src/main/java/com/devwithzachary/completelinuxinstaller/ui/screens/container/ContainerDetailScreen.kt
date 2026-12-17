@@ -117,6 +117,8 @@ fun ContainerDetailScreen(
     onSetVncPassword: (password: String, containerId: String) -> Unit = { _, _ -> },
     existingContainerNames: List<String> = emptyList(),
     onCloneContainer: (containerId: String, newName: String) -> Unit = { _, _ -> },
+    onSetAutoStartProfile: (containerId: String, serviceIds: List<String>, customCommand: String) -> Unit = { _, _, _ -> },
+    onRunAutoStartProfileNow: (containerId: String) -> Unit = {},
     onRefreshMetrics: () -> Unit = {}
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -338,6 +340,11 @@ fun ContainerDetailScreen(
                         onSetVncPassword = { pwd -> onSetVncPassword(pwd, container.id) },
                         existingContainerNames = existingContainerNames,
                         onCloneContainer = { newName -> onCloneContainer(container.id, newName) },
+                        sshPort = sshPort,
+                        onSetAutoStartProfile = { ids, customCmd ->
+                            onSetAutoStartProfile(container.id, ids, customCmd)
+                        },
+                        onRunAutoStartProfileNow = { onRunAutoStartProfileNow(container.id) },
                         onDeleteContainer = { onDeleteContainer(container.id) }
                     )
                 }

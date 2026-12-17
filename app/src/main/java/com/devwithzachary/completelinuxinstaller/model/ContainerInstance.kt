@@ -23,10 +23,14 @@ data class ContainerInstance(
     val codeServerLanAccess: Boolean = false,
     val codeServerPassword: String = "",
     val vncLanAccess: Boolean = false,
-    val vncPassword: String = ""
+    val vncPassword: String = "",
+    val autoStartServices: List<String> = emptyList(),
+    val autoStartCustomCommand: String = ""
 ) {
     val username: String get() = defaultUser
     val rootDir: File get() = File(rootDirPath)
+    val hasAutoStartProfile: Boolean
+        get() = autoStartServices.isNotEmpty() || autoStartCustomCommand.isNotBlank()
 
     val effectiveVncPassword: String
         get() = vncPassword.ifBlank { userPassword.ifBlank { "user" } }

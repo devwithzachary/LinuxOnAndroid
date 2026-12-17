@@ -320,6 +320,15 @@ class ContainerManager(private val context: Context) {
                 val codeServerPassword = obj.optString("codeServerPassword", "")
                 val vncLanAccess = obj.optBoolean("vncLanAccess", false)
                 val vncPassword = obj.optString("vncPassword", "")
+                val autoStartServices = mutableListOf<String>()
+                val autoStartArray = obj.optJSONArray("autoStartServices")
+                if (autoStartArray != null) {
+                    for (j in 0 until autoStartArray.length()) {
+                        val svcId = autoStartArray.optString(j, "").trim()
+                        if (svcId.isNotEmpty()) autoStartServices.add(svcId)
+                    }
+                }
+                val autoStartCustomCommand = obj.optString("autoStartCustomCommand", "")
 
                 list.add(
                     ContainerInstance(
@@ -341,7 +350,9 @@ class ContainerManager(private val context: Context) {
                         codeServerLanAccess = codeServerLanAccess,
                         codeServerPassword = codeServerPassword,
                         vncLanAccess = vncLanAccess,
-                        vncPassword = vncPassword
+                        vncPassword = vncPassword,
+                        autoStartServices = autoStartServices,
+                        autoStartCustomCommand = autoStartCustomCommand
                     )
                 )
             }
@@ -376,6 +387,10 @@ class ContainerManager(private val context: Context) {
                 obj.put("codeServerPassword", c.codeServerPassword)
                 obj.put("vncLanAccess", c.vncLanAccess)
                 obj.put("vncPassword", c.vncPassword)
+                val autoStartArray = JSONArray()
+                c.autoStartServices.forEach { autoStartArray.put(it) }
+                obj.put("autoStartServices", autoStartArray)
+                obj.put("autoStartCustomCommand", c.autoStartCustomCommand)
 
                 array.put(obj)
             }
@@ -503,7 +518,9 @@ class ContainerManager(private val context: Context) {
             codeServerLanAccess = source.codeServerLanAccess,
             codeServerPassword = source.codeServerPassword,
             vncLanAccess = source.vncLanAccess,
-            vncPassword = source.vncPassword
+            vncPassword = source.vncPassword,
+            autoStartServices = source.autoStartServices,
+            autoStartCustomCommand = source.autoStartCustomCommand
         )
         try {
             cloned.getExternalDirectory(context)
@@ -553,6 +570,17 @@ class ContainerManager(private val context: Context) {
     fun setVncPassword(containerId: String, password: String) {
         val target = getContainer(containerId) ?: return
         updateContainer(target.copy(vncPassword = password))
+    }
+
+    fun setAutoStartProfile(containerId: String, serviceIds: List<String>, customCommand: String) {
+        val target = getContainer(containerId) ?: return
+        val normalizedIds = serviceIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        updateContainer(
+            target.copy(
+                autoStartServices = normalizedIds,
+                autoStartCustomCommand = customCommand.trim()
+            )
+        )
     }
 
     fun regenerateVncPassword(containerId: String): String {

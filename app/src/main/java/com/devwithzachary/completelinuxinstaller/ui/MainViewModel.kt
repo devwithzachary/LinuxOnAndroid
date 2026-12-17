@@ -1324,8 +1324,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val shell = targetContainer?.defaultShell
         val distro = targetContainer?.let { DistroCatalog.getById(it.distroId) }
         val candidateShells = distro?.candidateShells
+        val hadRunningSession = terminalBridge.sessions.value.any { it.containerId == targetId && it.isRunning.value }
 
-        terminalBridge.createSession(
+        val session = terminalBridge.createSession(
             containerId = targetId,
             containerName = targetName,
             loginUser = user,
@@ -1335,6 +1336,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             autoStart = true,
             candidateShells = candidateShells
         )
+
+        if (!hadRunningSession && targetContainer != null) {
+            maybeTriggerAutoStartProfile(targetContainer, session)
+        }
 
         if (_isKeepAliveEnabled.value) {
             PRootForegroundService.start(getApplication())
@@ -1383,6 +1388,65 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setDefaultContainer(containerId: String) {
         containerManager.setDefaultContainer(containerId)
         refreshStatus()
+    }
+
+    fun setContainerAutoStartProfile(
+        containerId: String,
+        serviceIds: List<String>,
+        customCommand: String
+    ) {
+        containerManager.setAutoStartProfile(containerId, serviceIds, customCommand)
+        refreshStatus()
+    }
+
+    fun runContainerAutoStartProfileNow(containerId: String) {
+        val container = containerManager.getContainer(containerId) ?: return
+        val existingSession = terminalBridge.sessions.value.find { it.containerId == container.id }
+        val distro = DistroCatalog.getById(container.distroId)
+        val session = if (existingSession != null) {
+            terminalBridge.switchActiveSession(existingSession.id)
+            if (!existingSession.isRunning.value) {
+                existingSession.startSession(pRootEngine, container.rootDir, container.defaultShell, distro.candidateShells)
+            }
+            existingSession
+        } else {
+            terminalBridge.createSession(
+                containerId = container.id,
+                containerName = container.name,
+                loginUser = container.defaultUser,
+                rootfsDir = container.rootDir,
+                defaultShell = container.defaultShell,
+                autoStart = true,
+                candidateShells = distro.candidateShells
+            )
+        }
+        if (_isKeepAliveEnabled.value) {
+            PRootForegroundService.start(getApplication())
+        }
+        maybeTriggerAutoStartProfile(container, session)
+        refreshStatus()
+    }
+
+    private fun maybeTriggerAutoStartProfile(
+        container: ContainerInstance,
+        session: com.devwithzachary.completelinuxinstaller.engine.TerminalSession
+    ) {
+        if (!container.hasAutoStartProfile) return
+        val script = com.devwithzachary.completelinuxinstaller.model.ServiceAutoStartCatalog.buildAutoStartScript(
+            container = container,
+            sshPort = _sshPort.value
+        )
+        if (script.isBlank()) return
+        try {
+            val etcDir = File(container.rootDir, "etc").apply { if (!exists()) mkdirs() }
+            val scriptFile = File(etcDir, "loa_autostart.sh")
+            scriptFile.writeText(script)
+            scriptFile.setExecutable(true, false)
+            scriptFile.setReadable(true, false)
+            session.queueCommand("sh /etc/loa_autostart.sh")
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed writing auto-start script for ${container.name}", e)
+        }
     }
 
     fun deleteContainer(containerId: String, onDeleted: (() -> Unit)? = null) {
@@ -1435,11 +1499,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val candidateShells = distro?.candidateShells
 
         val existingSession = terminalBridge.sessions.value.find { it.containerId == targetId }
-        if (existingSession != null) {
+        val hadRunningSession = terminalBridge.sessions.value.any { it.containerId == targetId && it.isRunning.value }
+        val activeSession = if (existingSession != null) {
             terminalBridge.switchActiveSession(existingSession.id)
             if (!existingSession.isRunning.value) {
                 existingSession.startSession(pRootEngine, rootDir, shell, candidateShells)
             }
+            existingSession
         } else {
             terminalBridge.createSession(
                 containerId = targetId,
@@ -1450,6 +1516,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 autoStart = true,
                 candidateShells = candidateShells
             )
+        }
+
+        if (!hadRunningSession && container != null) {
+            maybeTriggerAutoStartProfile(container, activeSession)
         }
 
         if (_isKeepAliveEnabled.value) {

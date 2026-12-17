@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -67,6 +68,7 @@ import com.devwithzachary.completelinuxinstaller.engine.RootfsCloner
 import com.devwithzachary.completelinuxinstaller.engine.RootfsMigrationManager
 import com.devwithzachary.completelinuxinstaller.engine.UpgradeState
 import com.devwithzachary.completelinuxinstaller.model.ContainerInstance
+import com.devwithzachary.completelinuxinstaller.model.ServiceAutoStartCatalog
 import com.devwithzachary.completelinuxinstaller.ui.BackupState
 import com.devwithzachary.completelinuxinstaller.ui.designsystem.LoaMonospaceChip
 import com.devwithzachary.completelinuxinstaller.ui.designsystem.LoaProgressRing
@@ -75,6 +77,7 @@ import com.devwithzachary.completelinuxinstaller.ui.designsystem.LoaSegmentedGro
 import com.devwithzachary.completelinuxinstaller.ui.designsystem.LoaStatusBadge
 import com.devwithzachary.completelinuxinstaller.ui.designsystem.LoaStatusTone
 import com.devwithzachary.completelinuxinstaller.ui.screens.container.settings.AddUserSheet
+import com.devwithzachary.completelinuxinstaller.ui.screens.container.settings.AutoStartProfileSheet
 import com.devwithzachary.completelinuxinstaller.ui.screens.container.settings.CloneContainerSheet
 import com.devwithzachary.completelinuxinstaller.ui.screens.container.settings.CodeServerPasswordSheet
 import com.devwithzachary.completelinuxinstaller.ui.screens.container.settings.DnsConfigSheet
@@ -119,6 +122,9 @@ fun SettingsTabContent(
     onSetVncPassword: (String) -> Unit = {},
     existingContainerNames: List<String> = emptyList(),
     onCloneContainer: (newName: String) -> Unit = {},
+    sshPort: Int = 2222,
+    onSetAutoStartProfile: (serviceIds: List<String>, customCommand: String) -> Unit = { _, _ -> },
+    onRunAutoStartProfileNow: () -> Unit = {},
     onDeleteContainer: () -> Unit
 ) {
     val context = LocalContext.current
@@ -138,6 +144,7 @@ fun SettingsTabContent(
     var showDnsSheet by remember { mutableStateOf(false) }
     var showCodeServerPasswordSheet by remember { mutableStateOf(false) }
     var showVncPasswordSheet by remember { mutableStateOf(false) }
+    var showAutoStartSheet by remember { mutableStateOf(false) }
     var showCloneContainerSheet by remember { mutableStateOf(false) }
     var showDeleteContainerDialog by remember { mutableStateOf(false) }
 
@@ -373,6 +380,37 @@ fun SettingsTabContent(
                 LoaSectionHeader(title = "Network & Remote Access")
 
                 LoaSegmentedGroup {
+                    val autoStartCount = container.autoStartServices.size +
+                        if (container.autoStartCustomCommand.isNotBlank()) 1 else 0
+                    row(
+                        title = "Service Auto-Start Profile",
+                        subtitle = if (container.hasAutoStartProfile) {
+                            ServiceAutoStartCatalog.formatSummary(
+                                container.autoStartServices,
+                                container.autoStartCustomCommand
+                            )
+                        } else {
+                            "Automatically start services when launching this container"
+                        },
+                        leadingIcon = Icons.Rounded.PlayArrow,
+                        trailingContent = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                LoaMonospaceChip(
+                                    text = if (autoStartCount > 0) "$autoStartCount active" else "Off"
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        },
+                        onClick = { showAutoStartSheet = true }
+                    )
+
                     row(
                         title = "DNS Nameservers",
                         subtitle = dnsServers.joinToString(", "),
@@ -720,6 +758,16 @@ fun SettingsTabContent(
         )
     }
 
+    if (showAutoStartSheet) {
+        AutoStartProfileSheet(
+            container = container,
+            sshPort = sshPort,
+            onSaveProfile = onSetAutoStartProfile,
+            onRunProfileNow = onRunAutoStartProfileNow,
+            onDismiss = { showAutoStartSheet = false }
+        )
+    }
+
     if (showCloneContainerSheet) {
         CloneContainerSheet(
             container = container,
@@ -858,6 +906,9 @@ fun ContainerDetailSettingsTab(
     onSetVncPassword: (String) -> Unit = {},
     existingContainerNames: List<String> = emptyList(),
     onCloneContainer: (newName: String) -> Unit = {},
+    sshPort: Int = 2222,
+    onSetAutoStartProfile: (serviceIds: List<String>, customCommand: String) -> Unit = { _, _ -> },
+    onRunAutoStartProfileNow: () -> Unit = {},
     onDeleteContainer: () -> Unit
 ) = SettingsTabContent(
     container = container,
@@ -891,5 +942,8 @@ fun ContainerDetailSettingsTab(
     onSetVncPassword = onSetVncPassword,
     existingContainerNames = existingContainerNames,
     onCloneContainer = onCloneContainer,
+    sshPort = sshPort,
+    onSetAutoStartProfile = onSetAutoStartProfile,
+    onRunAutoStartProfileNow = onRunAutoStartProfileNow,
     onDeleteContainer = onDeleteContainer
 )
