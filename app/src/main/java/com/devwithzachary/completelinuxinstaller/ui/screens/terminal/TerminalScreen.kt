@@ -12,16 +12,22 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -42,6 +48,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.HorizontalSplit
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -53,6 +60,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VerticalSplit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -73,6 +81,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,8 +95,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.AnnotatedString
@@ -110,6 +121,7 @@ import com.devwithzachary.completelinuxinstaller.ui.util.HotkeyManager
 import com.devwithzachary.completelinuxinstaller.ui.util.handHover
 import com.devwithzachary.completelinuxinstaller.ui.util.isHardwareKeyboardConnected
 import com.devwithzachary.completelinuxinstaller.ui.util.onSecondaryClick
+import com.devwithzachary.completelinuxinstaller.ui.util.rememberWindowSizeClass
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -179,7 +191,49 @@ fun TerminalScreen(
     }
 
     val focusRequester = remember { FocusRequester() }
+    val secondaryFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
+    val windowSizeClass = rememberWindowSizeClass()
+
+    var splitMode by remember { mutableStateOf(TerminalSplitMode.NONE) }
+    var splitRatio by remember { mutableFloatStateOf(0.5f) }
+    var primaryPaneSessionId by remember { mutableStateOf<String?>(null) }
+    var secondaryPaneSessionId by remember { mutableStateOf<String?>(null) }
+    var focusedPaneIndex by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(sessions, activeSessionId, splitMode) {
+        if (splitMode != TerminalSplitMode.NONE) {
+            val (pId, sId) = reconcileSplitSessions(
+                sessionIds = sessions.map { it.id },
+                primaryId = primaryPaneSessionId,
+                secondaryId = secondaryPaneSessionId,
+                activeId = activeSessionId
+            )
+            if (sId == null) {
+                splitMode = TerminalSplitMode.NONE
+                primaryPaneSessionId = pId
+                secondaryPaneSessionId = null
+                focusedPaneIndex = 0
+            } else {
+                primaryPaneSessionId = pId
+                secondaryPaneSessionId = sId
+            }
+        }
+    }
+
+    val enterSplitMode: (TerminalSplitMode) -> Unit = { targetMode ->
+        val pId = activeSessionId ?: sessions.firstOrNull()?.id
+        primaryPaneSessionId = pId
+        val existingOther = sessions.firstOrNull { it.id != pId }
+        if (existingOther != null) {
+            secondaryPaneSessionId = existingOther.id
+        } else {
+            val container = containers.find { it.id == defaultContainerId } ?: containers.firstOrNull()
+            onCreateTab(container?.id, container?.defaultUser ?: defaultLoginUser, null)
+        }
+        focusedPaneIndex = 1
+        splitMode = targetMode
+    }
 
     var customHotkeys by remember { mutableStateOf(HotkeyManager.getHotkeys(context)) }
     var showEditHotkeysDialog by remember { mutableStateOf(false) }
@@ -324,6 +378,33 @@ fun TerminalScreen(
                                 )
                             }
 
+                            if (windowSizeClass.isMediumOrExpanded) {
+                                IconButton(
+                                    onClick = {
+                                        if (splitMode == TerminalSplitMode.NONE) {
+                                            enterSplitMode(defaultSplitModeForWidth(true))
+                                        } else {
+                                            splitMode = TerminalSplitMode.NONE
+                                            focusedPaneIndex = 0
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .handHover()
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.VerticalSplit,
+                                        contentDescription = if (splitMode == TerminalSplitMode.NONE) "Split Pane" else "Close Split Pane",
+                                        tint = if (splitMode != TerminalSplitMode.NONE) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+
                             IconButton(
                                 onClick = onToggleFullscreen,
                                 modifier = Modifier
@@ -365,6 +446,55 @@ fun TerminalScreen(
                                             isSearchVisible = true
                                         }
                                     )
+                                    if (splitMode == TerminalSplitMode.NONE) {
+                                        DropdownMenuItem(
+                                            text = { Text("Split Pane") },
+                                            leadingIcon = { Icon(Icons.Rounded.VerticalSplit, contentDescription = null) },
+                                            onClick = {
+                                                showTerminalMenu = false
+                                                enterSplitMode(defaultSplitModeForWidth(windowSizeClass.isMediumOrExpanded))
+                                            }
+                                        )
+                                    } else {
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    if (splitMode == TerminalSplitMode.HORIZONTAL) {
+                                                        "Stack Panes Vertically"
+                                                    } else {
+                                                        "Split Panes Side-by-Side"
+                                                    }
+                                                )
+                                            },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = if (splitMode == TerminalSplitMode.HORIZONTAL) {
+                                                        Icons.Rounded.HorizontalSplit
+                                                    } else {
+                                                        Icons.Rounded.VerticalSplit
+                                                    },
+                                                    contentDescription = null
+                                                )
+                                            },
+                                            onClick = {
+                                                showTerminalMenu = false
+                                                splitMode = if (splitMode == TerminalSplitMode.HORIZONTAL) {
+                                                    TerminalSplitMode.VERTICAL
+                                                } else {
+                                                    TerminalSplitMode.HORIZONTAL
+                                                }
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Close Split Pane") },
+                                            leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null) },
+                                            onClick = {
+                                                showTerminalMenu = false
+                                                splitMode = TerminalSplitMode.NONE
+                                                focusedPaneIndex = 0
+                                            }
+                                        )
+                                    }
                                     DropdownMenuItem(
                                         text = { Text("Paste Clipboard") },
                                         leadingIcon = { Icon(Icons.Rounded.ContentPaste, contentDescription = null) },
@@ -483,9 +613,24 @@ fun TerminalScreen(
                                             .handHover()
                                             .combinedClickable(
                                                 onClick = {
+                                                    if (splitMode != TerminalSplitMode.NONE) {
+                                                        if (session.id == primaryPaneSessionId) {
+                                                            focusedPaneIndex = 0
+                                                        } else if (session.id == secondaryPaneSessionId) {
+                                                            focusedPaneIndex = 1
+                                                        } else if (focusedPaneIndex == 0) {
+                                                            primaryPaneSessionId = session.id
+                                                        } else {
+                                                            secondaryPaneSessionId = session.id
+                                                        }
+                                                    }
                                                     onSwitchTab(session.id)
                                                     terminalBridge.switchActiveSession(session.id)
-                                                    focusRequester.requestFocus()
+                                                    if (splitMode != TerminalSplitMode.NONE && focusedPaneIndex == 1) {
+                                                        secondaryFocusRequester.requestFocus()
+                                                    } else {
+                                                        focusRequester.requestFocus()
+                                                    }
                                                 },
                                                 onLongClick = {
                                                     tabContextMenuSessionId = session.id
@@ -748,32 +893,214 @@ fun TerminalScreen(
                 .fillMaxWidth()
                 .background(terminalBridge.emulator.theme.defaultBg)
         ) {
-            FullTerminalView(
-                terminalBridge = terminalBridge,
-                activeSessionId = activeSessionId,
-                refreshTrigger = refreshTrigger,
-                focusRequester = focusRequester,
-                onTapTerminal = {
-                    activeLinkMatch = null
-                    focusRequester.requestFocus()
-                    keyboardController?.show()
-                },
-                isCtrlActive = isCtrlActive,
-                isAltActive = isAltActive,
-                onConsumeModifiers = {
-                    isCtrlActive = false
-                    isAltActive = false
-                },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(if (isFullscreen) Modifier.displayCutoutPadding() else Modifier),
-                fontSizeSp = fontSizeSp,
-                fontFamilyName = fontFamilyName,
-                searchMatches = searchMatches,
-                activeSearchMatchIndex = if (searchMatches.isNotEmpty()) activeMatchIndex.coerceIn(0, searchMatches.lastIndex) else -1,
-                onOpenSearch = { isSearchVisible = true },
-                onLinkTapped = { link -> activeLinkMatch = link }
-            )
+            val primarySession = sessions.find { it.id == primaryPaneSessionId }
+            val secondarySession = sessions.find { it.id == secondaryPaneSessionId }
+            val canRenderSplit = splitMode != TerminalSplitMode.NONE &&
+                primarySession != null &&
+                secondarySession != null &&
+                primarySession.id != secondarySession.id
+
+            if (canRenderSplit) {
+                val pSession = primarySession!!
+                val sSession = secondarySession!!
+                val pRefresh by pSession.refreshTrigger.collectAsStateWithLifecycle()
+                val sRefresh by sSession.refreshTrigger.collectAsStateWithLifecycle()
+                val pTitle by pSession.title.collectAsStateWithLifecycle()
+                val sTitle by sSession.title.collectAsStateWithLifecycle()
+                val pRunning by pSession.isRunning.collectAsStateWithLifecycle()
+                val sRunning by sSession.isRunning.collectAsStateWithLifecycle()
+                val density = LocalDensity.current
+
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (isFullscreen) Modifier.displayCutoutPadding() else Modifier)
+                ) {
+                    val containerWidthPx = with(density) { maxWidth.toPx() }
+                    val containerHeightPx = with(density) { maxHeight.toPx() }
+                    val isHorizontal = splitMode == TerminalSplitMode.HORIZONTAL
+
+                    val renderPrimaryPane: @Composable (Modifier) -> Unit = { paneMod ->
+                        val isFocused = focusedPaneIndex == 0
+                        Column(modifier = paneMod) {
+                            SplitPaneHeader(
+                                title = pTitle,
+                                isRunning = pRunning,
+                                isFocused = isFocused,
+                                onSelect = {
+                                    focusedPaneIndex = 0
+                                    terminalBridge.switchActiveSession(pSession.id)
+                                    focusRequester.requestFocus()
+                                },
+                                onCloseSplit = {
+                                    splitMode = TerminalSplitMode.NONE
+                                    focusedPaneIndex = 0
+                                    terminalBridge.switchActiveSession(sSession.id)
+                                }
+                            )
+                            FullTerminalView(
+                                terminalBridge = terminalBridge,
+                                session = pSession,
+                                isFocusedPane = isFocused,
+                                activeSessionId = pSession.id,
+                                refreshTrigger = pRefresh,
+                                focusRequester = focusRequester,
+                                onTapTerminal = {
+                                    activeLinkMatch = null
+                                    focusedPaneIndex = 0
+                                    terminalBridge.switchActiveSession(pSession.id)
+                                },
+                                isCtrlActive = isCtrlActive,
+                                isAltActive = isAltActive,
+                                onConsumeModifiers = {
+                                    isCtrlActive = false
+                                    isAltActive = false
+                                },
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                fontSizeSp = fontSizeSp,
+                                fontFamilyName = fontFamilyName,
+                                searchMatches = if (activeSessionId == pSession.id) searchMatches else emptyList(),
+                                activeSearchMatchIndex = if (activeSessionId == pSession.id && searchMatches.isNotEmpty()) {
+                                    activeMatchIndex.coerceIn(0, searchMatches.lastIndex)
+                                } else -1,
+                                onOpenSearch = { isSearchVisible = true },
+                                onLinkTapped = { link -> activeLinkMatch = link }
+                            )
+                        }
+                    }
+
+                    val renderSecondaryPane: @Composable (Modifier) -> Unit = { paneMod ->
+                        val isFocused = focusedPaneIndex == 1
+                        Column(modifier = paneMod) {
+                            SplitPaneHeader(
+                                title = sTitle,
+                                isRunning = sRunning,
+                                isFocused = isFocused,
+                                onSelect = {
+                                    focusedPaneIndex = 1
+                                    terminalBridge.switchActiveSession(sSession.id)
+                                    secondaryFocusRequester.requestFocus()
+                                },
+                                onCloseSplit = {
+                                    splitMode = TerminalSplitMode.NONE
+                                    focusedPaneIndex = 0
+                                    terminalBridge.switchActiveSession(pSession.id)
+                                }
+                            )
+                            FullTerminalView(
+                                terminalBridge = terminalBridge,
+                                session = sSession,
+                                isFocusedPane = isFocused,
+                                activeSessionId = sSession.id,
+                                refreshTrigger = sRefresh,
+                                focusRequester = secondaryFocusRequester,
+                                onTapTerminal = {
+                                    activeLinkMatch = null
+                                    focusedPaneIndex = 1
+                                    terminalBridge.switchActiveSession(sSession.id)
+                                },
+                                isCtrlActive = isCtrlActive,
+                                isAltActive = isAltActive,
+                                onConsumeModifiers = {
+                                    isCtrlActive = false
+                                    isAltActive = false
+                                },
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                fontSizeSp = fontSizeSp,
+                                fontFamilyName = fontFamilyName,
+                                searchMatches = if (activeSessionId == sSession.id) searchMatches else emptyList(),
+                                activeSearchMatchIndex = if (activeSessionId == sSession.id && searchMatches.isNotEmpty()) {
+                                    activeMatchIndex.coerceIn(0, searchMatches.lastIndex)
+                                } else -1,
+                                onOpenSearch = { isSearchVisible = true },
+                                onLinkTapped = { link -> activeLinkMatch = link }
+                            )
+                        }
+                    }
+
+                    val dividerModifier = if (isHorizontal) {
+                        Modifier
+                            .width(8.dp)
+                            .fillMaxHeight()
+                    } else {
+                        Modifier
+                            .height(8.dp)
+                            .fillMaxWidth()
+                    }
+
+                    val renderDivider: @Composable () -> Unit = {
+                        Box(
+                            modifier = dividerModifier
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .pointerInput(splitMode, containerWidthPx, containerHeightPx) {
+                                    detectDragGestures { change, dragAmount ->
+                                        change.consume()
+                                        val delta = if (isHorizontal) dragAmount.x else dragAmount.y
+                                        val total = if (isHorizontal) containerWidthPx else containerHeightPx
+                                        splitRatio = adjustSplitRatio(splitRatio, delta, total)
+                                    }
+                                }
+                                .pointerInput(Unit) {
+                                    detectTapGestures(onDoubleTap = { splitRatio = 0.5f })
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .then(
+                                        if (isHorizontal) Modifier.width(3.dp).height(32.dp)
+                                        else Modifier.width(32.dp).height(3.dp)
+                                    )
+                                    .background(
+                                        color = MaterialTheme.colorScheme.outlineVariant,
+                                        shape = CircleShape
+                                    )
+                            )
+                        }
+                    }
+
+                    if (isHorizontal) {
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            renderPrimaryPane(Modifier.weight(splitRatio).fillMaxHeight())
+                            renderDivider()
+                            renderSecondaryPane(Modifier.weight(1f - splitRatio).fillMaxHeight())
+                        }
+                    } else {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            renderPrimaryPane(Modifier.weight(splitRatio).fillMaxWidth())
+                            renderDivider()
+                            renderSecondaryPane(Modifier.weight(1f - splitRatio).fillMaxWidth())
+                        }
+                    }
+                }
+            } else {
+                FullTerminalView(
+                    terminalBridge = terminalBridge,
+                    activeSessionId = activeSessionId,
+                    refreshTrigger = refreshTrigger,
+                    focusRequester = focusRequester,
+                    onTapTerminal = {
+                        activeLinkMatch = null
+                        focusRequester.requestFocus()
+                        keyboardController?.show()
+                    },
+                    isCtrlActive = isCtrlActive,
+                    isAltActive = isAltActive,
+                    onConsumeModifiers = {
+                        isCtrlActive = false
+                        isAltActive = false
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (isFullscreen) Modifier.displayCutoutPadding() else Modifier),
+                    fontSizeSp = fontSizeSp,
+                    fontFamilyName = fontFamilyName,
+                    searchMatches = searchMatches,
+                    activeSearchMatchIndex = if (searchMatches.isNotEmpty()) activeMatchIndex.coerceIn(0, searchMatches.lastIndex) else -1,
+                    onOpenSearch = { isSearchVisible = true },
+                    onLinkTapped = { link -> activeLinkMatch = link }
+                )
+            }
 
             androidx.compose.animation.AnimatedVisibility(
                 visible = activeLinkMatch != null,
@@ -1113,4 +1440,77 @@ private fun sessionTabCount(
     containerId: String
 ): Int {
     return sessions.count { it.containerId == containerId }
+}
+
+@Composable
+private fun SplitPaneHeader(
+    title: String,
+    isRunning: Boolean,
+    isFocused: Boolean,
+    onSelect: () -> Unit,
+    onCloseSplit: () -> Unit
+) {
+    Surface(
+        color = if (isFocused) {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer
+        },
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onSelect)
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(
+                        if (isFocused) MaterialTheme.colorScheme.primary else Color.Transparent
+                    )
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .background(
+                            color = if (isRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                            shape = CircleShape
+                        )
+                )
+                Text(
+                    text = title,
+                    style = LoaMonoTextStyle.copy(
+                        fontSize = 11.sp,
+                        fontWeight = if (isFocused) FontWeight.Bold else FontWeight.Normal
+                    ),
+                    color = if (isFocused) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = onCloseSplit,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .handHover()
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Close Split Pane",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+        }
+    }
 }

@@ -236,18 +236,13 @@ class TerminalBridge(private val pRootEngine: PRootEngine? = null) {
         wheelSteps: Int = 1,
         scrollbackLines: Int = wheelSteps
     ) {
-        val sequence = emulator.encodeScrollEvent(
+        getActiveSession()?.handleScroll(
             scrollUp = scrollUp,
-            col1Based = col + 1,
-            row1Based = row + 1,
-            steps = wheelSteps.coerceAtLeast(1)
+            col = col,
+            row = row,
+            wheelSteps = wheelSteps,
+            scrollbackLines = scrollbackLines
         )
-        if (sequence != null) {
-            sendInput(sequence)
-        } else {
-            val lines = scrollbackLines.coerceAtLeast(1)
-            if (scrollUp) scrollUp(lines) else scrollDown(lines)
-        }
     }
 
     fun clearTerminal() {

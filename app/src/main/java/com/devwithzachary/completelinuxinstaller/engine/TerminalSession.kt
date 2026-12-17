@@ -308,6 +308,31 @@ class TerminalSession(
         _refreshTrigger.value = System.currentTimeMillis()
     }
 
+    fun handleScroll(
+        scrollUp: Boolean,
+        col: Int,
+        row: Int,
+        wheelSteps: Int = 1,
+        scrollbackLines: Int = wheelSteps
+    ) {
+        val sequence = emulator.encodeScrollEvent(
+            scrollUp = scrollUp,
+            col1Based = col + 1,
+            row1Based = row + 1,
+            steps = wheelSteps.coerceAtLeast(1)
+        )
+        if (sequence != null) {
+            sendInput(sequence)
+        } else {
+            val lines = scrollbackLines.coerceAtLeast(1)
+            if (scrollUp) scrollUp(lines) else scrollDown(lines)
+        }
+    }
+
+    fun sendModifiedChar(char: Char, isCtrl: Boolean, isAlt: Boolean) {
+        sendInput(TerminalBridge.getModifiedSequence(char, isCtrl, isAlt))
+    }
+
     fun pasteText(text: String) {
         if (text.isNotEmpty()) {
             val formatted = text.replace("\r\n", "\r").replace("\n", "\r")

@@ -59,6 +59,7 @@ import com.devwithzachary.completelinuxinstaller.MainActivity
 import com.devwithzachary.completelinuxinstaller.engine.TerminalBridge
 import com.devwithzachary.completelinuxinstaller.engine.TerminalChar
 import com.devwithzachary.completelinuxinstaller.engine.TerminalSearchMatch
+import com.devwithzachary.completelinuxinstaller.engine.TerminalSession
 import kotlin.math.max
 import kotlin.math.min
 
@@ -78,8 +79,31 @@ fun FullTerminalView(
     searchMatches: List<TerminalSearchMatch> = emptyList(),
     activeSearchMatchIndex: Int = -1,
     onOpenSearch: () -> Unit = {},
-    onLinkTapped: (TerminalLinkMatch) -> Unit = {}
+    onLinkTapped: (TerminalLinkMatch) -> Unit = {},
+    session: TerminalSession? = null,
+    isFocusedPane: Boolean = true
 ) {
+    val targetSession = session ?: terminalBridge.getActiveSession()
+    val activeEmulator = targetSession?.emulator ?: terminalBridge.emulator
+    val sendInputToPane: (String) -> Unit = { data ->
+        if (targetSession != null) targetSession.sendInput(data) else terminalBridge.sendInput(data)
+    }
+    val pasteToPane: (String) -> Unit = { text ->
+        if (targetSession != null) targetSession.pasteText(text) else terminalBridge.pasteText(text)
+    }
+    val scrollUpPane: (Int) -> Unit = { lines ->
+        if (targetSession != null) targetSession.scrollUp(lines) else terminalBridge.scrollUp(lines)
+    }
+    val scrollDownPane: (Int) -> Unit = { lines ->
+        if (targetSession != null) targetSession.scrollDown(lines) else terminalBridge.scrollDown(lines)
+    }
+    val handleScrollPane: (Boolean, Int, Int, Int, Int) -> Unit = { up, col, row, wheelSteps, scrollbackLines ->
+        if (targetSession != null) {
+            targetSession.handleScroll(up, col, row, wheelSteps, scrollbackLines)
+        } else {
+            terminalBridge.handleScroll(up, col, row, wheelSteps, scrollbackLines)
+        }
+    }
     val density = LocalDensity.current
     val context = LocalContext.current
     val fontSizePx = with(density) { fontSizeSp.sp.toPx() }
@@ -156,7 +180,7 @@ fun FullTerminalView(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(terminalBridge.emulator.theme.defaultBg)
+            .background(activeEmulator.theme.defaultBg)
     ) {
         val widthPx = with(density) { maxWidth.toPx() }
         val heightPx = with(density) { maxHeight.toPx() }
@@ -164,15 +188,19 @@ fun FullTerminalView(
         val cols = max(20, (widthPx / charWidth).toInt())
         val rows = max(5, (heightPx / charHeight).toInt())
 
-        LaunchedEffect(activeSessionId) {
+        LaunchedEffect(targetSession?.id ?: activeSessionId) {
             selectionStart = null
             selectionEnd = null
             inputProcessor.reset()
             textFieldValue = TextFieldValue("", TextRange.Zero)
         }
 
-        LaunchedEffect(activeSessionId, cols, rows) {
-            terminalBridge.updateTerminalSize(cols, rows)
+        LaunchedEffect(targetSession?.id, activeSessionId, cols, rows) {
+            if (targetSession != null) {
+                targetSession.updateTerminalSize(cols, rows)
+            } else {
+                terminalBridge.updateTerminalSize(cols, rows)
+            }
         }
 
         val selStart = selectionStart
@@ -213,7 +241,10 @@ fun FullTerminalView(
         }
         val activeSearchMatch = searchMatches.getOrNull(activeSearchMatchIndex)
 
-        DisposableEffect(context, terminalBridge) {
+        DisposableEffect(context, terminalBridge, targetSession?.id, isFocusedPane) {
+            if (!isFocusedPane) {
+                return@DisposableEffect onDispose {}
+            }
             val mainActivity = context.findMainActivity()
             mainActivity?.terminalKeyInterceptor = { nativeEvent ->
                 val action = TerminalHardwareKeyHandler.resolveFromNativeKeyEvent(nativeEvent)
@@ -223,7 +254,7 @@ fun FullTerminalView(
                     if (nativeEvent.action == android.view.KeyEvent.ACTION_DOWN) {
                         when (action) {
                             is TerminalHardwareKeyAction.SendSequence -> {
-                                terminalBridge.sendInput(action.sequence)
+                                sendInputToPane(action.sequence)
                                 if (inputProcessor.lastText.isNotEmpty()) {
                                     inputProcessor.reset()
                                     currentResetImeInput()
@@ -232,9 +263,9 @@ fun FullTerminalView(
                             TerminalHardwareKeyAction.Copy -> {
                                 val bounds = currentSelectionBounds
                                 val text = if (currentHasSelection) {
-                                    terminalBridge.getSelectedText(bounds[0], bounds[1], bounds[2], bounds[3])
+                                    activeEmulator.getSelectedText(bounds[0], bounds[1], bounds[2], bounds[3])
                                 } else {
-                                    terminalBridge.getScreenText()
+                                    activeEmulator.getVisibleText()
                                 }
                                 if (text.isNotEmpty()) {
                                     currentClipboardManager.setText(AnnotatedString(text))
@@ -243,14 +274,14 @@ fun FullTerminalView(
                             TerminalHardwareKeyAction.Paste -> {
                                 val clipText = currentClipboardManager.getText()?.text
                                 if (!clipText.isNullOrEmpty()) {
-                                    terminalBridge.pasteText(clipText)
+                                    pasteToPane(clipText)
                                 }
                             }
                             TerminalHardwareKeyAction.ScrollPageUp -> {
-                                terminalBridge.scrollUp(currentRows / 2)
+                                scrollUpPane(currentRows / 2)
                             }
                             TerminalHardwareKeyAction.ScrollPageDown -> {
-                                terminalBridge.scrollDown(currentRows / 2)
+                                scrollDownPane(currentRows / 2)
                             }
                             TerminalHardwareKeyAction.Search -> {
                                 currentOnOpenSearch()
@@ -281,21 +312,21 @@ fun FullTerminalView(
                     val topThreshold = charHeight * 1.5f
                     val bottomThreshold = heightPx - charHeight * 1.5f
 
-                    if (y < topThreshold && terminalBridge.emulator.scrollback.isNotEmpty()) {
-                        terminalBridge.scrollUp(1)
+                    if (y < topThreshold && activeEmulator.scrollback.isNotEmpty()) {
+                        scrollUpPane(1)
                         val screenR = (y / charHeight).toInt().coerceIn(0, rows - 1)
                         val newC = (x / charWidth).toInt().coerceIn(0, cols - 1)
-                        val newBufferR = terminalBridge.emulator.screenToBufferRow(screenR)
+                        val newBufferR = activeEmulator.screenToBufferRow(screenR)
                         if (isDraggingStartHandle) {
                             if (isStartFirst) selectionStart = Pair(newBufferR, newC) else selectionEnd = Pair(newBufferR, newC)
                         } else if (isDraggingEndHandle) {
                             if (isStartFirst) selectionEnd = Pair(newBufferR, newC) else selectionStart = Pair(newBufferR, newC)
                         }
-                    } else if (y > bottomThreshold && terminalBridge.emulator.scrollOffset > 0) {
-                        terminalBridge.scrollDown(1)
+                    } else if (y > bottomThreshold && activeEmulator.scrollOffset > 0) {
+                        scrollDownPane(1)
                         val screenR = (y / charHeight).toInt().coerceIn(0, rows - 1)
                         val newC = (x / charWidth).toInt().coerceIn(0, cols - 1)
-                        val newBufferR = terminalBridge.emulator.screenToBufferRow(screenR)
+                        val newBufferR = activeEmulator.screenToBufferRow(screenR)
                         if (isDraggingStartHandle) {
                             if (isStartFirst) selectionStart = Pair(newBufferR, newC) else selectionEnd = Pair(newBufferR, newC)
                         } else if (isDraggingEndHandle) {
@@ -327,12 +358,12 @@ fun FullTerminalView(
                                     val absDelta = kotlin.math.abs(delta)
                                     val wheelSteps = max(1, kotlin.math.round(absDelta).toInt())
                                     val scrollbackLines = max(1, (absDelta * 2f).toInt())
-                                    terminalBridge.handleScroll(
-                                        scrollUp = scrollUp,
-                                        col = col,
-                                        row = row,
-                                        wheelSteps = wheelSteps,
-                                        scrollbackLines = scrollbackLines
+                                    handleScrollPane(
+                                        scrollUp,
+                                        col,
+                                        row,
+                                        wheelSteps,
+                                        scrollbackLines
                                     )
                                 }
                             } else if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
@@ -359,22 +390,22 @@ fun FullTerminalView(
                             val dragRow = (change.position.y / charHeight).toInt().coerceIn(0, rows - 1)
                             if (accumulatedScrollY > threshold) {
                                 val lines = (accumulatedScrollY / charHeight).toInt().coerceAtLeast(1)
-                                terminalBridge.handleScroll(
-                                    scrollUp = true,
-                                    col = dragCol,
-                                    row = dragRow,
-                                    wheelSteps = lines,
-                                    scrollbackLines = lines
+                                handleScrollPane(
+                                    true,
+                                    dragCol,
+                                    dragRow,
+                                    lines,
+                                    lines
                                 )
                                 accumulatedScrollY %= charHeight
                             } else if (accumulatedScrollY < -threshold) {
                                 val lines = (-accumulatedScrollY / charHeight).toInt().coerceAtLeast(1)
-                                terminalBridge.handleScroll(
-                                    scrollUp = false,
-                                    col = dragCol,
-                                    row = dragRow,
-                                    wheelSteps = lines,
-                                    scrollbackLines = lines
+                                handleScrollPane(
+                                    false,
+                                    dragCol,
+                                    dragRow,
+                                    lines,
+                                    lines
                                 )
                                 accumulatedScrollY %= charHeight
                             }
@@ -388,7 +419,7 @@ fun FullTerminalView(
                                 selectionStart = null
                                 selectionEnd = null
                             } else {
-                                val emulator = terminalBridge.emulator
+                                val emulator = activeEmulator
                                 val c = (offset.x / charWidth).toInt().coerceIn(0, cols - 1)
                                 val r = (offset.y / charHeight).toInt().coerceIn(0, rows - 1)
                                 val bRow = emulator.screenToBufferRow(r)
@@ -399,20 +430,22 @@ fun FullTerminalView(
                                 val link = TerminalLinkDetector.findLinkAt(rowStr, c)
                                 val isActivePromptRow = bRow == emulator.scrollback.size + emulator.cursorY
                                 if (link != null && (link.type == TerminalLinkType.URL || (!emulator.inAltBuffer && !isActivePromptRow))) {
+                                    onTapTerminal()
                                     currentOnLinkTapped(link)
                                     return@detectTapGestures
                                 }
                             }
+                            onTapTerminal()
                             focusRequester.requestFocus()
                             keyboardController?.show()
-                            onTapTerminal()
                         },
                         onLongPress = { offset ->
+                            onTapTerminal()
                             hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                             val c = (offset.x / charWidth).toInt().coerceIn(0, cols - 1)
                             val r = (offset.y / charHeight).toInt().coerceIn(0, rows - 1)
-                            val bufferR = terminalBridge.emulator.screenToBufferRow(r)
-                            val wordRange = terminalBridge.getWordAtBuffer(bufferR, c)
+                            val bufferR = activeEmulator.screenToBufferRow(r)
+                            val wordRange = activeEmulator.getWordAtBuffer(bufferR, c)
                             selectionStart = Pair(bufferR, wordRange.first)
                             selectionEnd = Pair(bufferR, wordRange.second)
                         }
@@ -431,7 +464,7 @@ fun FullTerminalView(
                         modifyChar = TerminalBridge::getModifiedSequence
                     )
                     if (result.ptyOutput.isNotEmpty()) {
-                        terminalBridge.sendInput(result.ptyOutput)
+                        sendInputToPane(result.ptyOutput)
                     }
                     if (result.consumedModifiers) {
                         onConsumeModifiers()
@@ -452,7 +485,11 @@ fun FullTerminalView(
                         if (isCtrlActive || isAltActive) {
                             val codePoint = event.utf16CodePoint
                             if (codePoint > 0 && !Character.isISOControl(codePoint)) {
-                                terminalBridge.sendModifiedChar(codePoint.toChar(), isCtrlActive, isAltActive)
+                                if (targetSession != null) {
+                                    targetSession.sendModifiedChar(codePoint.toChar(), isCtrlActive, isAltActive)
+                                } else {
+                                    terminalBridge.sendModifiedChar(codePoint.toChar(), isCtrlActive, isAltActive)
+                                }
                                 onConsumeModifiers()
                                 inputProcessor.reset()
                                 textFieldValue = TextFieldValue("", TextRange.Zero)
@@ -463,16 +500,16 @@ fun FullTerminalView(
                             ((event.isCtrlPressed && event.isShiftPressed) || (event.isMetaPressed && !event.isCtrlPressed)) && event.key == Key.V -> {
                                 val clipText = clipboardManager.getText()?.text
                                 if (!clipText.isNullOrEmpty()) {
-                                    terminalBridge.pasteText(clipText)
+                                    pasteToPane(clipText)
                                 }
                                 true
                             }
 
                             isCtrlOrMeta && event.isShiftPressed && event.key == Key.C -> {
                                 val text = if (hasSelection) {
-                                    terminalBridge.getSelectedText(fromBufferR, fromC, toBufferR, toC)
+                                    activeEmulator.getSelectedText(fromBufferR, fromC, toBufferR, toC)
                                 } else {
-                                    terminalBridge.getScreenText()
+                                    activeEmulator.getVisibleText()
                                 }
                                 if (text.isNotEmpty()) {
                                     clipboardManager.setText(AnnotatedString(text))
@@ -486,19 +523,19 @@ fun FullTerminalView(
                             }
 
                             event.key == Key.PageUp -> {
-                                terminalBridge.scrollUp(rows / 2)
+                                scrollUpPane(rows / 2)
                                 true
                             }
 
                             event.key == Key.PageDown -> {
-                                terminalBridge.scrollDown(rows / 2)
+                                scrollDownPane(rows / 2)
                                 true
                             }
 
                             event.key == Key.Enter -> {
                                 val result = inputProcessor.onEnter(SystemClock.uptimeMillis())
                                 if (result.ptyOutput.isNotEmpty()) {
-                                    terminalBridge.sendInput(result.ptyOutput)
+                                    sendInputToPane(result.ptyOutput)
                                 }
                                 resetImeInput()
                                 true
@@ -507,7 +544,7 @@ fun FullTerminalView(
                             event.key == Key.Backspace -> {
                                 val result = inputProcessor.onBackspace()
                                 if (result.ptyOutput.isNotEmpty()) {
-                                    terminalBridge.sendInput(result.ptyOutput)
+                                    sendInputToPane(result.ptyOutput)
                                 }
                                 val updated = result.updatedBufferText
                                 textFieldValue = TextFieldValue(updated, TextRange(updated.length))
@@ -515,32 +552,32 @@ fun FullTerminalView(
                             }
 
                             event.key == Key.Tab -> {
-                                terminalBridge.sendTab()
+                                sendInputToPane("\t")
                                 true
                             }
 
                             event.key == Key.Escape -> {
-                                terminalBridge.sendEsc()
+                                sendInputToPane("\u001B")
                                 true
                             }
 
                             event.key == Key.DirectionUp -> {
-                                terminalBridge.sendArrowUp()
+                                sendInputToPane("\u001B[A")
                                 true
                             }
 
                             event.key == Key.DirectionDown -> {
-                                terminalBridge.sendArrowDown()
+                                sendInputToPane("\u001B[B")
                                 true
                             }
 
                             event.key == Key.DirectionLeft -> {
-                                terminalBridge.sendArrowLeft()
+                                sendInputToPane("\u001B[D")
                                 true
                             }
 
                             event.key == Key.DirectionRight -> {
-                                terminalBridge.sendArrowRight()
+                                sendInputToPane("\u001B[C")
                                 true
                             }
 
@@ -562,21 +599,21 @@ fun FullTerminalView(
                     onSend = {
                         val result = inputProcessor.onEnter(SystemClock.uptimeMillis())
                         if (result.ptyOutput.isNotEmpty()) {
-                            terminalBridge.sendInput(result.ptyOutput)
+                            sendInputToPane(result.ptyOutput)
                         }
                         resetImeInput()
                     },
                     onDone = {
                         val result = inputProcessor.onEnter(SystemClock.uptimeMillis())
                         if (result.ptyOutput.isNotEmpty()) {
-                            terminalBridge.sendInput(result.ptyOutput)
+                            sendInputToPane(result.ptyOutput)
                         }
                         resetImeInput()
                     },
                     onGo = {
                         val result = inputProcessor.onEnter(SystemClock.uptimeMillis())
                         if (result.ptyOutput.isNotEmpty()) {
-                            terminalBridge.sendInput(result.ptyOutput)
+                            sendInputToPane(result.ptyOutput)
                         }
                         resetImeInput()
                     }
@@ -590,7 +627,7 @@ fun FullTerminalView(
                 @Suppress("UNUSED_VARIABLE")
                 val renderTick = refreshTrigger
 
-                val emulator = terminalBridge.emulator
+                val emulator = activeEmulator
                 val theme = emulator.theme
                 drawRect(color = theme.defaultBg)
 
@@ -708,8 +745,8 @@ fun FullTerminalView(
                 var dragStartAnchor by remember { mutableStateOf(Offset.Zero) }
                 var dragEndAnchor by remember { mutableStateOf(Offset.Zero) }
 
-                val startScreenR = terminalBridge.emulator.bufferToScreenRow(fromBufferR)
-                val endScreenR = terminalBridge.emulator.bufferToScreenRow(toBufferR)
+                val startScreenR = activeEmulator.bufferToScreenRow(fromBufferR)
+                val endScreenR = activeEmulator.bufferToScreenRow(toBufferR)
 
                 // Start Selection Handle (top-left of selection)
                 if (startScreenR in 0 until rows) {
@@ -730,14 +767,14 @@ fun FullTerminalView(
                             val curPixelY = dragStartAnchor.y + dragDelta.y
                             activeDragPixelX = curPixelX
                             activeDragPixelY = curPixelY
-                            if (curPixelY < charHeight * 1.5f && terminalBridge.emulator.scrollback.isNotEmpty()) {
-                                terminalBridge.scrollUp(1)
-                            } else if (curPixelY > heightPx - charHeight * 1.5f && terminalBridge.emulator.scrollOffset > 0) {
-                                terminalBridge.scrollDown(1)
+                            if (curPixelY < charHeight * 1.5f && activeEmulator.scrollback.isNotEmpty()) {
+                                scrollUpPane(1)
+                            } else if (curPixelY > heightPx - charHeight * 1.5f && activeEmulator.scrollOffset > 0) {
+                                scrollDownPane(1)
                             }
                             val screenR = (curPixelY / charHeight).toInt().coerceIn(0, rows - 1)
                             val newC = (curPixelX / charWidth).toInt().coerceIn(0, cols - 1)
-                            val newBufferR = terminalBridge.emulator.screenToBufferRow(screenR)
+                            val newBufferR = activeEmulator.screenToBufferRow(screenR)
                             val currentTarget = if (isStartFirst) selectionStart else selectionEnd
                             if (currentTarget == null || currentTarget.first != newBufferR || currentTarget.second != newC) {
                                 try { hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) {}
@@ -774,14 +811,14 @@ fun FullTerminalView(
                             val curPixelY = dragEndAnchor.y + dragDelta.y
                             activeDragPixelX = curPixelX
                             activeDragPixelY = curPixelY
-                            if (curPixelY < charHeight * 1.5f && terminalBridge.emulator.scrollback.isNotEmpty()) {
-                                terminalBridge.scrollUp(1)
-                            } else if (curPixelY > heightPx - charHeight * 1.5f && terminalBridge.emulator.scrollOffset > 0) {
-                                terminalBridge.scrollDown(1)
+                            if (curPixelY < charHeight * 1.5f && activeEmulator.scrollback.isNotEmpty()) {
+                                scrollUpPane(1)
+                            } else if (curPixelY > heightPx - charHeight * 1.5f && activeEmulator.scrollOffset > 0) {
+                                scrollDownPane(1)
                             }
                             val screenR = (curPixelY / charHeight).toInt().coerceIn(0, rows - 1)
                             val newC = (curPixelX / charWidth).toInt().coerceIn(0, cols - 1)
-                            val newBufferR = terminalBridge.emulator.screenToBufferRow(screenR)
+                            val newBufferR = activeEmulator.screenToBufferRow(screenR)
                             val currentTarget = if (isStartFirst) selectionEnd else selectionStart
                             if (currentTarget == null || currentTarget.first != newBufferR || currentTarget.second != newC) {
                                 try { hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) {}
@@ -827,7 +864,7 @@ fun FullTerminalView(
                                 val s = selectionStart
                                 val e = selectionEnd
                                 if (s != null && e != null) {
-                                    val text = terminalBridge.getSelectedText(s.first, s.second, e.first, e.second)
+                                    val text = activeEmulator.getSelectedText(s.first, s.second, e.first, e.second)
                                     if (text.isNotEmpty()) {
                                         clipboardManager.setText(AnnotatedString(text))
                                     }
@@ -855,7 +892,7 @@ fun FullTerminalView(
                         // Select All Terminal Buffer Text
                         TextButton(
                             onClick = {
-                                val total = terminalBridge.emulator.totalBufferRows
+                                val total = activeEmulator.totalBufferRows
                                 selectionStart = Pair(0, 0)
                                 selectionEnd = Pair((total - 1).coerceAtLeast(0), cols - 1)
                             },
@@ -878,7 +915,7 @@ fun FullTerminalView(
                                 val s = selectionStart
                                 val e = selectionEnd
                                 if (s != null && e != null) {
-                                    val text = terminalBridge.getSelectedText(s.first, s.second, e.first, e.second)
+                                    val text = activeEmulator.getSelectedText(s.first, s.second, e.first, e.second)
                                     if (text.isNotEmpty()) {
                                         val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                             putExtra(Intent.EXTRA_TEXT, text)
@@ -919,7 +956,7 @@ fun FullTerminalView(
             }
 
             // Floating "Scroll to Bottom" Button when scrolled up into history
-            if (terminalBridge.emulator.scrollOffset > 0) {
+            if (activeEmulator.scrollOffset > 0) {
                 Surface(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
@@ -932,7 +969,9 @@ fun FullTerminalView(
                 ) {
                     Row(
                         modifier = Modifier
-                            .clickable { terminalBridge.scrollToBottom() }
+                            .clickable {
+                                if (targetSession != null) targetSession.scrollToBottom() else terminalBridge.scrollToBottom()
+                            }
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -944,7 +983,7 @@ fun FullTerminalView(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "Scroll to Bottom (${terminalBridge.emulator.scrollOffset})",
+                            text = "Scroll to Bottom (${activeEmulator.scrollOffset})",
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
@@ -976,14 +1015,14 @@ fun FullTerminalView(
                         onClick = {
                             showContextMenu = false
                             if (hasTextSelected) {
-                                val text = terminalBridge.getSelectedText(fromBufferR, fromC, toBufferR, toC)
+                                val text = activeEmulator.getSelectedText(fromBufferR, fromC, toBufferR, toC)
                                 if (text.isNotEmpty()) {
                                     clipboardManager.setText(AnnotatedString(text))
                                 }
                                 selectionStart = null
                                 selectionEnd = null
                             } else {
-                                val text = terminalBridge.getScreenText()
+                                val text = activeEmulator.getVisibleText()
                                 if (text.isNotEmpty()) {
                                     clipboardManager.setText(AnnotatedString(text))
                                 }
@@ -1000,7 +1039,7 @@ fun FullTerminalView(
                         onClick = {
                             showContextMenu = false
                             if (!clipText.isNullOrEmpty()) {
-                                terminalBridge.pasteText(clipText)
+                                pasteToPane(clipText)
                             }
                             focusRequester.requestFocus()
                         }
@@ -1012,7 +1051,7 @@ fun FullTerminalView(
                         leadingIcon = { Icon(Icons.Rounded.SelectAll, contentDescription = null, modifier = Modifier.size(18.dp)) },
                         onClick = {
                             showContextMenu = false
-                            val total = terminalBridge.emulator.totalBufferRows
+                            val total = activeEmulator.totalBufferRows
                             selectionStart = Pair(0, 0)
                             selectionEnd = Pair((total - 1).coerceAtLeast(0), cols - 1)
                         }
@@ -1023,8 +1062,8 @@ fun FullTerminalView(
                         leadingIcon = { Icon(Icons.Rounded.ClearAll, contentDescription = null, modifier = Modifier.size(18.dp)) },
                         onClick = {
                             showContextMenu = false
-                            terminalBridge.clearTerminal()
-                            terminalBridge.sendInput("\u000c")
+                            if (targetSession != null) targetSession.clearTerminal() else terminalBridge.clearTerminal()
+                            sendInputToPane("\u000c")
                             focusRequester.requestFocus()
                         }
                     )
@@ -1034,7 +1073,7 @@ fun FullTerminalView(
                         leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp)) },
                         onClick = {
                             showContextMenu = false
-                            terminalBridge.sendInput("\u001Bc")
+                            sendInputToPane("\u001Bc")
                             focusRequester.requestFocus()
                         }
                     )
