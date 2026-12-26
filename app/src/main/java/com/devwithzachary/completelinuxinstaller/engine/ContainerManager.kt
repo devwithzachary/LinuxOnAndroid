@@ -23,6 +23,7 @@ class ContainerManager(private val context: Context) {
         private const val KEY_CONTAINERS_JSON = "installed_containers_json"
         private const val KEY_DEFAULT_CONTAINER_ID = "default_container_id"
         const val DEFAULT_CONTAINER_ID = "ubuntu_default"
+        const val MAX_HOSTNAME_LENGTH = 63
 
         fun generateSecurePassword(length: Int = 12): String {
             val chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -115,7 +116,30 @@ class ContainerManager(private val context: Context) {
             val result = tokens.joinToString("") { token ->
                 token.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
             }
-            return result.ifEmpty { "localhost" }
+            return result.ifEmpty { "localhost" }.take(MAX_HOSTNAME_LENGTH)
+        }
+
+        fun uniqueContainerHostname(containerName: String, existingHostnames: Set<String>): String {
+            val base = formatContainerHostname(containerName)
+            val taken = existingHostnames.map { it.lowercase() }.toSet()
+            if (base.lowercase() !in taken) return base
+            var suffix = 2
+            while (true) {
+                val tag = suffix.toString()
+                val candidate = base.take(MAX_HOSTNAME_LENGTH - tag.length) + tag
+                if (candidate.lowercase() !in taken) return candidate
+                suffix++
+            }
+        }
+
+        fun renameContainerIn(
+            list: List<ContainerInstance>,
+            containerId: String,
+            newName: String
+        ): List<ContainerInstance> {
+            val clean = newName.trim()
+            if (clean.isEmpty()) return list
+            return list.map { if (it.id == containerId) it.copy(name = clean) else it }
         }
 
         fun formatExternalFolderName(containerName: String, existingFolderNames: Set<String> = emptySet()): String {
@@ -531,6 +555,24 @@ class ContainerManager(private val context: Context) {
         updated.add(cloned)
         saveContainersToPrefs(updated)
         return cloned
+    }
+
+    fun renameContainer(containerId: String, newName: String): ContainerInstance? {
+        val clean = newName.trim()
+        if (clean.isEmpty()) return null
+        val target = getContainer(containerId) ?: return null
+        if (target.name == clean) return target
+        saveContainersToPrefs(renameContainerIn(_containers.value, containerId, clean))
+        return getContainer(containerId)
+    }
+
+    fun hostnameForContainer(containerId: String): String? {
+        val target = getContainer(containerId) ?: return null
+        val taken = _containers.value
+            .filter { it.id != containerId }
+            .map { formatContainerHostname(it.name) }
+            .toSet()
+        return uniqueContainerHostname(target.name, taken)
     }
 
     fun setContainerDefaultUser(containerId: String, username: String) {

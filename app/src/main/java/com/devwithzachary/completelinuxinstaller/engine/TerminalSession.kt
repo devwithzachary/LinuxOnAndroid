@@ -19,7 +19,7 @@ class TerminalSession(
     val id: String,
     initialTitle: String,
     val containerId: String = "ubuntu_default",
-    val containerName: String = "Ubuntu",
+    var containerName: String = "Ubuntu",
     val loginUser: String = "root"
 ) {
     companion object {
@@ -158,7 +158,8 @@ class TerminalSession(
                 val cmdPath = cmdList[0]
                 val args = cmdList.toTypedArray()
 
-                val hostName = ContainerManager.formatContainerHostname(containerName)
+                val existingHostName = File(rootfsDir, "etc/hostname").takeIf { it.exists() }?.readText()?.trim()?.takeIf { it.isNotBlank() }
+                val hostName = existingHostName ?: ContainerManager.formatContainerHostname(containerName)
                 val envMap = pRootEngine.getEnvironmentVariables(loginUser = loginUser, targetRootfs = rootfsDir).toMutableMap()
                 envMap["TERM"] = "xterm-256color"
                 envMap["COLORTERM"] = "truecolor"

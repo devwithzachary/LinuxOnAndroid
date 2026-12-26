@@ -532,6 +532,9 @@ fun MainAppContent(viewModel: MainViewModel) {
                                 onImportContainer = { cr, uri, containerId ->
                                     viewModel.importContainer(cr, uri, containerId)
                                 },
+                                onRenameContainer = { newName, containerId ->
+                                    viewModel.renameContainer(containerId, newName)
+                                },
                                 onDismissBackupStatus = {
                                     viewModel.dismissBackupStatus()
                                 },

@@ -96,6 +96,7 @@ fun ContainerDetailScreen(
     onDismissUpgradeState: () -> Unit = {},
     onExportContainer: (contentResolver: ContentResolver, uri: Uri, containerId: String) -> Unit = { _, _, _ -> },
     onImportContainer: (contentResolver: ContentResolver, uri: Uri, containerId: String) -> Unit = { _, _, _ -> },
+    onRenameContainer: (newName: String, containerId: String) -> Unit = { _, _ -> },
     onDismissBackupStatus: () -> Unit = {},
     onToggleBindSdCard: () -> Unit = {},
     onChangeRootPassword: (password: String, containerId: String) -> Unit = { _, _ -> },
@@ -357,6 +358,7 @@ fun ContainerDetailScreen(
                         onRunAutoStartProfileNow = { onRunAutoStartProfileNow(container.id) },
                         onAnalyzeStorage = { onAnalyzeStorage(container.id) },
                         onCleanCaches = { targetIds -> onCleanCaches(container.id, targetIds) },
+                        onRenameContainer = { newName -> onRenameContainer(newName, container.id) },
                         onDeleteContainer = { onDeleteContainer(container.id) }
                     )
                 }
