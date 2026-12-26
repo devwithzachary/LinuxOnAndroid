@@ -109,6 +109,49 @@ class RootfsManager(private val context: Context, private val pRootEngine: PRoot
 
             return null
         }
+
+        fun writeHostnameFiles(targetDir: File, hostName: String) {
+            val etcDir = File(targetDir, "etc").apply { if (!exists()) mkdirs() }
+
+            val hostnameFile = File(etcDir, "hostname")
+            try {
+                try { android.system.Os.remove(hostnameFile.absolutePath) } catch (_: Exception) { hostnameFile.delete() }
+                hostnameFile.writeText("$hostName\n")
+            } catch (_: Exception) {}
+
+            val hosts = File(etcDir, "hosts")
+            try {
+                try { android.system.Os.remove(hosts.absolutePath) } catch (_: Exception) { hosts.delete() }
+                hosts.writeText(
+                    """
+                    127.0.0.1   localhost localhost.localdomain $hostName
+                    ::1         localhost ip6-localhost ip6-loopback
+                    """.trimIndent() + "\n"
+                )
+            } catch (_: Exception) {}
+
+            val profileD = File(etcDir, "profile.d").apply { if (!exists()) mkdirs() }
+            val hostnameProfile = File(profileD, "00-hostname.sh")
+            try {
+                try { android.system.Os.remove(hostnameProfile.absolutePath) } catch (_: Exception) { hostnameProfile.delete() }
+                hostnameProfile.writeText("export HOSTNAME=\"$hostName\"\n")
+            } catch (_: Exception) {}
+
+            val bashrc = File(etcDir, "bash.bashrc")
+            if (bashrc.exists()) {
+                try {
+                    val content = bashrc.readText()
+                    val line = "export HOSTNAME=\"$hostName\""
+                    val regex = Regex("(?m)^export HOSTNAME=.*$")
+                    val updated = if (regex.containsMatchIn(content)) {
+                        regex.replace(content, line)
+                    } else {
+                        content.trimEnd() + "\n" + line + "\n"
+                    }
+                    bashrc.writeText(updated)
+                } catch (_: Exception) {}
+            }
+        }
     }
 
     private val prefs = context.getSharedPreferences("rootfs_manager_prefs", Context.MODE_PRIVATE)
@@ -779,12 +822,7 @@ class RootfsManager(private val context: Context, private val pRootEngine: PRoot
     ) {
         val etcDir = File(targetDir, "etc").apply { if (!exists()) mkdirs() }
         val hostName = ContainerManager.formatContainerHostname(containerName)
-
-        val hostnameFile = File(etcDir, "hostname")
-        try {
-            try { android.system.Os.remove(hostnameFile.absolutePath) } catch (_: Exception) { hostnameFile.delete() }
-            hostnameFile.writeText("$hostName\n")
-        } catch (_: Exception) {}
+        writeHostnameFiles(targetDir, hostName)
 
         val currentDns = getDnsServers(targetDir)
         val resolvConf = File(etcDir, "resolv.conf")
@@ -794,23 +832,7 @@ class RootfsManager(private val context: Context, private val pRootEngine: PRoot
             resolvConf.writeText(dnsContent)
         } catch (_: Exception) {}
 
-        val hosts = File(etcDir, "hosts")
-        try {
-            try { android.system.Os.remove(hosts.absolutePath) } catch (_: Exception) { hosts.delete() }
-            hosts.writeText(
-                """
-                127.0.0.1   localhost localhost.localdomain $hostName
-                ::1         localhost ip6-localhost ip6-loopback
-                """.trimIndent() + "\n"
-            )
-        } catch (_: Exception) {}
-
         val profileD = File(etcDir, "profile.d").apply { if (!exists()) mkdirs() }
-        val hostnameProfile = File(profileD, "00-hostname.sh")
-        try {
-            try { android.system.Os.remove(hostnameProfile.absolutePath) } catch (_: Exception) { hostnameProfile.delete() }
-            hostnameProfile.writeText("export HOSTNAME=\"$hostName\"\n")
-        } catch (_: Exception) {}
 
         val pathScript = File(profileD, "00-linuxonandroid-path.sh")
         try {
@@ -856,9 +878,6 @@ class RootfsManager(private val context: Context, private val pRootEngine: PRoot
         val bashrc = File(etcDir, "bash.bashrc")
         if (bashrc.exists()) {
             val content = bashrc.readText()
-            if (!content.contains("HOSTNAME=")) {
-                bashrc.appendText("\nexport HOSTNAME=\"$hostName\"\n")
-            }
             if (!content.contains("/usr/sbin")) {
                 bashrc.appendText("\nexport PATH=\"/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:\$PATH\"\n")
             }
@@ -1425,6 +1444,7 @@ class RootfsManager(private val context: Context, private val pRootEngine: PRoot
     suspend fun importContainerFromStream(
         inputStream: java.io.InputStream,
         targetDir: File = rootfsDir,
+        containerName: String? = null,
         onProgress: suspend (String, Int) -> Unit
     ): Boolean = withContext(Dispatchers.IO) {
         try {
@@ -1471,7 +1491,8 @@ class RootfsManager(private val context: Context, private val pRootEngine: PRoot
             }
 
             onProgress("Configuring DNS resolvers and permissions...", 85)
-            configureDistroSystemFiles(targetDir)
+            if (containerName != null) configureDistroSystemFiles(targetDir, containerName = containerName)
+            else configureDistroSystemFiles(targetDir)
 
             tempImportFile.delete()
             if (getRootfsVersion(targetDir) == null) {
@@ -1804,7 +1825,7 @@ class RootfsManager(private val context: Context, private val pRootEngine: PRoot
         return RootfsMigrationManager.hasRootfsImprovements(currentVersion.versionCode, BuildConfig.VERSION_CODE)
     }
 
-    fun upgradeRootfs(targetDir: File = rootfsDir): Flow<UpgradeState> = channelFlow {
+    fun upgradeRootfs(targetDir: File = rootfsDir, containerName: String? = null): Flow<UpgradeState> = channelFlow {
         val logList = mutableListOf<String>()
         fun emitLog(msg: String) {
             logList.add(msg)
@@ -1830,7 +1851,8 @@ class RootfsManager(private val context: Context, private val pRootEngine: PRoot
         val pendingMigrations = RootfsMigrationManager.getPendingMigrations(fromVersion, targetVersion)
         if (pendingMigrations.isEmpty()) {
             emitLog("No pending migration patches found. Re-verifying core system configuration files...")
-            configureDistroSystemFiles(targetDir)
+            if (containerName != null) configureDistroSystemFiles(targetDir, containerName = containerName)
+            else configureDistroSystemFiles(targetDir)
             writeRootfsVersion(targetVersion, BuildConfig.VERSION_NAME, targetDir)
             emitLog("RootFS is fully up to date with version ${BuildConfig.VERSION_NAME}!")
             send(UpgradeState.Success(fromVersion, targetVersion, logList.toList()))
@@ -1863,7 +1885,8 @@ class RootfsManager(private val context: Context, private val pRootEngine: PRoot
         }
 
         emitLog("\nAll migrations applied successfully! Re-verifying system files, DNS, and sudo permissions...")
-        configureDistroSystemFiles(targetDir)
+        if (containerName != null) configureDistroSystemFiles(targetDir, containerName = containerName)
+        else configureDistroSystemFiles(targetDir)
         writeRootfsVersion(targetVersion, BuildConfig.VERSION_NAME, targetDir)
         emitLog("RootFS successfully upgraded to ${BuildConfig.VERSION_NAME} (Build $targetVersion)!")
         send(UpgradeState.Success(fromVersion, targetVersion, logList.toList()))

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
@@ -49,6 +50,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -133,6 +135,7 @@ fun SettingsTabContent(
     onCleanCaches: suspend (Set<String>) -> CacheCleanupResult = {
         CacheCleanupResult(0L, 0, DiskSpaceReport(0L, emptyList(), emptyList()))
     },
+    onRenameContainer: (String) -> Unit = {},
     onDeleteContainer: () -> Unit
 ) {
     val context = LocalContext.current
@@ -155,6 +158,7 @@ fun SettingsTabContent(
     var showAutoStartSheet by remember { mutableStateOf(false) }
     var showDiskAnalyzerSheet by remember { mutableStateOf(false) }
     var showCloneContainerSheet by remember { mutableStateOf(false) }
+    var showRenameDialog by remember { mutableStateOf(false) }
     var showDeleteContainerDialog by remember { mutableStateOf(false) }
 
     val exportBackupLauncher = rememberLauncherForActivityResult(
@@ -237,6 +241,20 @@ fun SettingsTabContent(
                         trailingContent = {
                             LoaMonospaceChip(text = formatSettingsStorage(container.storageUsedMb))
                         }
+                    )
+
+                    row(
+                        title = "Rename Container",
+                        subtitle = container.name,
+                        leadingIcon = Icons.Rounded.Edit,
+                        trailingContent = {
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        onClick = { showRenameDialog = true }
                     )
 
                     row(
@@ -901,6 +919,39 @@ fun SettingsTabContent(
             }
         )
     }
+
+    if (showRenameDialog) {
+        var renameInput by remember { mutableStateOf(container.name) }
+        val trimmed = renameInput.trim()
+        AlertDialog(
+            onDismissRequest = { showRenameDialog = false },
+            title = { Text("Rename Container") },
+            text = {
+                OutlinedTextField(
+                    value = renameInput,
+                    onValueChange = { renameInput = it },
+                    label = { Text("Container name") },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = trimmed.isNotEmpty() && trimmed != container.name,
+                    onClick = {
+                        onRenameContainer(trimmed)
+                        showRenameDialog = false
+                    }
+                ) {
+                    Text("Rename")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRenameDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
 }
 
 private fun formatSettingsStorage(mb: Long): String {
@@ -951,6 +1002,7 @@ fun ContainerDetailSettingsTab(
     onCleanCaches: suspend (Set<String>) -> CacheCleanupResult = {
         CacheCleanupResult(0L, 0, DiskSpaceReport(0L, emptyList(), emptyList()))
     },
+    onRenameContainer: (String) -> Unit = {},
     onDeleteContainer: () -> Unit
 ) = SettingsTabContent(
     container = container,
@@ -989,5 +1041,6 @@ fun ContainerDetailSettingsTab(
     onRunAutoStartProfileNow = onRunAutoStartProfileNow,
     onAnalyzeStorage = onAnalyzeStorage,
     onCleanCaches = onCleanCaches,
+    onRenameContainer = onRenameContainer,
     onDeleteContainer = onDeleteContainer
 )

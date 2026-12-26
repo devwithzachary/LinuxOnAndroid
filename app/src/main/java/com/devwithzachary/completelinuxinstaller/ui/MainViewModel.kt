@@ -430,7 +430,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val container = containerId?.let { containerManager.getContainer(it) } ?: containerManager.getDefaultContainer()
         val targetDir = container?.rootDir ?: pRootEngine.rootfsDir
         viewModelScope.launch {
-            rootfsManager.upgradeRootfs(targetDir).collect { state ->
+            rootfsManager.upgradeRootfs(targetDir, containerName = container?.name).collect { state ->
                 _upgradeState.value = state
                 if (state is UpgradeState.Success) {
                     refreshStatus()
@@ -1449,6 +1449,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun renameContainer(containerId: String, newName: String) {
+        val renamed = containerManager.renameContainer(containerId, newName) ?: return
+        val hostname = containerManager.hostnameForContainer(containerId) ?: return
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            RootfsManager.writeHostnameFiles(renamed.rootDir, hostname)
+        }
+    }
+
     fun deleteContainer(containerId: String, onDeleted: (() -> Unit)? = null) {
         val container = containerManager.getContainer(containerId)
         val containerName = container?.name ?: "Container"
@@ -1938,7 +1946,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _backupState.value = BackupState.Processing("Importing archive into $name container...", 0)
             try {
                 contentResolver.openInputStream(uri)?.use { inputStream ->
-                    val success = rootfsManager.importContainerFromStream(inputStream, targetDir) { msg, percent ->
+                    val success = rootfsManager.importContainerFromStream(inputStream, targetDir, containerName = container?.name) { msg, percent ->
                         _backupState.value = BackupState.Processing(msg, percent)
                     }
                     if (success) {
