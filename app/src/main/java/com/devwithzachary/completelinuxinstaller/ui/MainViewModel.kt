@@ -430,7 +430,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val container = containerId?.let { containerManager.getContainer(it) } ?: containerManager.getDefaultContainer()
         val targetDir = container?.rootDir ?: pRootEngine.rootfsDir
         viewModelScope.launch {
-            rootfsManager.upgradeRootfs(targetDir, containerName = container?.name).collect { state ->
+            rootfsManager.upgradeRootfs(targetDir, containerName = container?.name, hostName = container?.let { containerManager.hostnameForContainer(it.id) }).collect { state ->
                 _upgradeState.value = state
                 if (state is UpgradeState.Success) {
                     refreshStatus()
@@ -1963,7 +1963,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _backupState.value = BackupState.Processing("Importing archive into $name container...", 0)
             try {
                 contentResolver.openInputStream(uri)?.use { inputStream ->
-                    val success = rootfsManager.importContainerFromStream(inputStream, targetDir, containerName = container?.name) { msg, percent ->
+                    val success = rootfsManager.importContainerFromStream(inputStream, targetDir, containerName = container?.name, hostName = container?.let { containerManager.hostnameForContainer(it.id) }) { msg, percent ->
                         _backupState.value = BackupState.Processing(msg, percent)
                     }
                     if (success) {

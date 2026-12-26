@@ -1448,6 +1448,7 @@ class RootfsManager(private val context: Context, private val pRootEngine: PRoot
         inputStream: java.io.InputStream,
         targetDir: File = rootfsDir,
         containerName: String? = null,
+        hostName: String? = null,
         onProgress: suspend (String, Int) -> Unit
     ): Boolean = withContext(Dispatchers.IO) {
         try {
@@ -1494,7 +1495,7 @@ class RootfsManager(private val context: Context, private val pRootEngine: PRoot
             }
 
             onProgress("Configuring DNS resolvers and permissions...", 85)
-            if (containerName != null) configureDistroSystemFiles(targetDir, containerName = containerName)
+            if (containerName != null || hostName != null) configureDistroSystemFiles(targetDir, containerName = containerName ?: "RootFS", hostName = hostName)
             else configureDistroSystemFiles(targetDir)
 
             tempImportFile.delete()
@@ -1829,7 +1830,7 @@ class RootfsManager(private val context: Context, private val pRootEngine: PRoot
         return RootfsMigrationManager.hasRootfsImprovements(currentVersion.versionCode, BuildConfig.VERSION_CODE)
     }
 
-    fun upgradeRootfs(targetDir: File = rootfsDir, containerName: String? = null): Flow<UpgradeState> = channelFlow {
+    fun upgradeRootfs(targetDir: File = rootfsDir, containerName: String? = null, hostName: String? = null): Flow<UpgradeState> = channelFlow {
         val logList = mutableListOf<String>()
         fun emitLog(msg: String) {
             logList.add(msg)
@@ -1855,7 +1856,7 @@ class RootfsManager(private val context: Context, private val pRootEngine: PRoot
         val pendingMigrations = RootfsMigrationManager.getPendingMigrations(fromVersion, targetVersion)
         if (pendingMigrations.isEmpty()) {
             emitLog("No pending migration patches found. Re-verifying core system configuration files...")
-            if (containerName != null) configureDistroSystemFiles(targetDir, containerName = containerName)
+            if (containerName != null || hostName != null) configureDistroSystemFiles(targetDir, containerName = containerName ?: "RootFS", hostName = hostName)
             else configureDistroSystemFiles(targetDir)
             writeRootfsVersion(targetVersion, BuildConfig.VERSION_NAME, targetDir)
             emitLog("RootFS is fully up to date with version ${BuildConfig.VERSION_NAME}!")
@@ -1889,7 +1890,7 @@ class RootfsManager(private val context: Context, private val pRootEngine: PRoot
         }
 
         emitLog("\nAll migrations applied successfully! Re-verifying system files, DNS, and sudo permissions...")
-        if (containerName != null) configureDistroSystemFiles(targetDir, containerName = containerName)
+        if (containerName != null || hostName != null) configureDistroSystemFiles(targetDir, containerName = containerName ?: "RootFS", hostName = hostName)
         else configureDistroSystemFiles(targetDir)
         writeRootfsVersion(targetVersion, BuildConfig.VERSION_NAME, targetDir)
         emitLog("RootFS successfully upgraded to ${BuildConfig.VERSION_NAME} (Build $targetVersion)!")
