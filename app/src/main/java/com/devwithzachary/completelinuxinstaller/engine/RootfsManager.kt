@@ -818,11 +818,13 @@ class RootfsManager(private val context: Context, private val pRootEngine: PRoot
     fun configureDistroSystemFiles(
         targetDir: File = rootfsDir,
         distroDef: com.devwithzachary.completelinuxinstaller.model.DistroDefinition = com.devwithzachary.completelinuxinstaller.model.DistroCatalog.UBUNTU_26_04,
-        containerName: String = distroDef.name
+        containerName: String = distroDef.name,
+        hostName: String? = null
     ) {
         val etcDir = File(targetDir, "etc").apply { if (!exists()) mkdirs() }
-        val hostName = ContainerManager.formatContainerHostname(containerName)
-        writeHostnameFiles(targetDir, hostName)
+        val existingHostName = File(etcDir, "hostname").takeIf { it.exists() }?.readText()?.trim()?.takeIf { it.isNotBlank() }
+        val resolvedHostName = hostName ?: existingHostName ?: ContainerManager.formatContainerHostname(containerName)
+        writeHostnameFiles(targetDir, resolvedHostName)
 
         val currentDns = getDnsServers(targetDir)
         val resolvConf = File(etcDir, "resolv.conf")
@@ -1052,7 +1054,8 @@ class RootfsManager(private val context: Context, private val pRootEngine: PRoot
     ) = withContext(Dispatchers.IO) {
         val cleanUsername = username.lowercase().replace(Regex("[^a-z0-9_-]"), "").ifEmpty { "user" }
         val etcDir = File(targetDir, "etc").apply { if (!exists()) mkdirs() }
-        val hostName = ContainerManager.formatContainerHostname(containerName)
+        val existingHostName = File(etcDir, "hostname").takeIf { it.exists() }?.readText()?.trim()?.takeIf { it.isNotBlank() }
+        val hostName = existingHostName ?: ContainerManager.formatContainerHostname(containerName)
         val hostnameFile = File(etcDir, "hostname")
         try {
             try { android.system.Os.remove(hostnameFile.absolutePath) } catch (_: Exception) { hostnameFile.delete() }
@@ -1651,7 +1654,8 @@ class RootfsManager(private val context: Context, private val pRootEngine: PRoot
 
     private fun configureCustomRootfsSystemFiles(targetDir: File, containerName: String) {
         val etcDir = File(targetDir, "etc").apply { if (!exists()) mkdirs() }
-        val hostName = ContainerManager.formatContainerHostname(containerName)
+        val existingHostName = File(etcDir, "hostname").takeIf { it.exists() }?.readText()?.trim()?.takeIf { it.isNotBlank() }
+        val hostName = existingHostName ?: ContainerManager.formatContainerHostname(containerName)
 
         try {
             val hostnameFile = File(etcDir, "hostname")

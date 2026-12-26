@@ -1457,6 +1457,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             RootfsManager.writeHostnameFiles(renamed.rootDir, hostname)
         }
+
+        val container = containerManager.getContainer(containerId) ?: renamed
+        val distro = com.devwithzachary.completelinuxinstaller.model.DistroCatalog.getById(container.distroId.ifBlank { container.distroName })
+        val shell = container.defaultShell
+        val candidateShells = distro.candidateShells
+        val rootDir = container.rootDir
+        val sessionsToRestart = terminalBridge.sessions.value.filter { it.containerId == containerId }
+        for (session in sessionsToRestart) {
+            val wasRunning = session.isRunning.value
+            session.stopSession()
+            session.containerName = container.name
+            if (wasRunning) {
+                session.startSession(pRootEngine, rootDir, shell, candidateShells)
+            }
+        }
     }
 
     fun deleteContainer(containerId: String, onDeleted: (() -> Unit)? = null) {
