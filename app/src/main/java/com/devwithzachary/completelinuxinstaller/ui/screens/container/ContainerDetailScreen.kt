@@ -358,7 +358,7 @@ fun ContainerDetailScreen(
                         onRunAutoStartProfileNow = { onRunAutoStartProfileNow(container.id) },
                         onAnalyzeStorage = { onAnalyzeStorage(container.id) },
                         onCleanCaches = { targetIds -> onCleanCaches(container.id, targetIds) },
-                        onRenameContainer = { newName -> onRenameContainer(newName, container.id) }
+                        onRenameContainer = { newName -> onRenameContainer(newName, container.id) },
                         onDeleteContainer = { onDeleteContainer(container.id) }
                     )
                 }
