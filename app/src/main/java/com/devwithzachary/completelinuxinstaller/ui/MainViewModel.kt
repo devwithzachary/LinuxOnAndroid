@@ -1451,6 +1451,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun renameContainer(containerId: String, newName: String) {
         val renamed = containerManager.renameContainer(containerId, newName) ?: return
+        val updated = containerManager.getAllContainers()
+        _dashboardState.value = _dashboardState.value.copy(containers = updated)
         val hostname = containerManager.hostnameForContainer(containerId) ?: return
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             RootfsManager.writeHostnameFiles(renamed.rootDir, hostname)
