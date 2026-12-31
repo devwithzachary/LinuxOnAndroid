@@ -112,14 +112,30 @@ class DistroInstallationFrameworkTest {
     @Test
     fun testAllDistroDownloadUrlsAreWellFormed() {
         for (distro in DistroCatalog.ALL_DISTROS) {
-            for (arch in listOf(SystemArchitecture.ARM64, SystemArchitecture.X86_64, SystemArchitecture.ARMV7)) {
+            for (arch in listOf(SystemArchitecture.ARM64, SystemArchitecture.X86_64)) {
                 val url = distro.getDownloadUrl(arch)
                 assertNotNull("Distro ${distro.name} must have a URL for $arch", url)
-                assertTrue("URL must be HTTPS or HTTP: $url", url!!.startsWith("http://") || url.startsWith("https://"))
-                assertTrue("URL must point to a supported archive format: $url",
-                    url.endsWith(".tar.gz") || url.endsWith(".tar.xz") || url.endsWith(".tar.zst") || url.endsWith(".wsl")
-                )
+                assertWellFormedUrl(url!!)
+            }
+
+            val armV7Url = distro.getDownloadUrl(SystemArchitecture.ARMV7)
+            if (armV7Url != null) {
+                assertWellFormedUrl(armV7Url)
+                for (arch in listOf(SystemArchitecture.ARM64, SystemArchitecture.X86_64)) {
+                    assertNotEquals(
+                        "ARMv7 URL for ${distro.name} must not reuse the $arch URL",
+                        distro.getDownloadUrl(arch),
+                        armV7Url
+                    )
+                }
             }
         }
+    }
+
+    private fun assertWellFormedUrl(url: String) {
+        assertTrue("URL must be HTTPS or HTTP: $url", url.startsWith("http://") || url.startsWith("https://"))
+        assertTrue("URL must point to a supported archive format: $url",
+            url.endsWith(".tar.gz") || url.endsWith(".tar.xz") || url.endsWith(".tar.zst") || url.endsWith(".wsl")
+        )
     }
 }

@@ -221,7 +221,11 @@ class RootfsManager(private val context: Context, private val pRootEngine: PRoot
         userPassword: String = "user"
     ): Flow<DownloadState> = channelFlow {
         val arch = com.devwithzachary.completelinuxinstaller.model.DistroCatalog.getForSystemArch(android.os.Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64")
-        val downloadUrl = distroDef.getDownloadUrl(arch) ?: distroDef.downloadUrls[com.devwithzachary.completelinuxinstaller.model.SystemArchitecture.ARM64]!!
+        val downloadUrl = distroDef.getDownloadUrl(arch)
+        if (downloadUrl == null) {
+            send(DownloadState.Error("${distroDef.name} is not available for ${arch.label}"))
+            return@channelFlow
+        }
         val isXz = downloadUrl.endsWith(".xz")
         val archiveFile = File(context.cacheDir, if (isXz) "rootfs_base.tar.xz" else "rootfs_base.tar.gz")
         val logList = mutableListOf<String>()

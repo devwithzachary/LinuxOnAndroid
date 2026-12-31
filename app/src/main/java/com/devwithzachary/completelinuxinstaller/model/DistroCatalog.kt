@@ -117,10 +117,8 @@ data class DistroDefinition(
         return softwarePackageVersions[packageId]
     }
 
-    fun toLinuxDistribution(arch: SystemArchitecture): LinuxDistribution {
-        val url = getDownloadUrl(arch)
-            ?: downloadUrls[SystemArchitecture.ARM64]
-            ?: "https://cdimage.ubuntu.com/ubuntu-base/releases/26.04/release/ubuntu-base-26.04-base-arm64.tar.gz"
+    fun toLinuxDistribution(arch: SystemArchitecture): LinuxDistribution? {
+        val url = getDownloadUrl(arch) ?: return null
         return LinuxDistribution(
             id = id,
             name = name,

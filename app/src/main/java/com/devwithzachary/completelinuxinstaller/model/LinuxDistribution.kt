@@ -20,10 +20,12 @@ data class LinuxDistribution(
     companion object {
         fun defaultForArch(archName: String): LinuxDistribution {
             val arch = DistroCatalog.getForSystemArch(archName)
-            return DistroCatalog.UBUNTU_26_04.toLinuxDistribution(arch)
+            return requireNotNull(DistroCatalog.UBUNTU_26_04.toLinuxDistribution(arch)) {
+                "Ubuntu 26.04 is not available for $arch"
+            }
         }
 
-        fun forDistroAndArch(distroId: String, archName: String): LinuxDistribution {
+        fun forDistroAndArch(distroId: String, archName: String): LinuxDistribution? {
             val arch = DistroCatalog.getForSystemArch(archName)
             val distroDef = DistroCatalog.getById(distroId)
             return distroDef.toLinuxDistribution(arch)
