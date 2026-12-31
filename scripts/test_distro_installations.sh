@@ -95,7 +95,6 @@ DISTRO_URLS=(
     "debian_13|Debian 13 Trixie|ARMV7|https://doi-janky.infosiftr.net/job/tianon/job/debuerreotype/job/arm32v7/lastSuccessfulBuild/artifact/trixie/rootfs.tar.xz|xz"
     "fedora_45|Fedora 45|ARM64|https://download.fedoraproject.org/pub/fedora/linux/releases/45/Container/aarch64/images/Fedora-WSL-Base-45-1.4.aarch64.wsl|tar"
     "fedora_45|Fedora 45|X86_64|https://download.fedoraproject.org/pub/fedora/linux/releases/45/Container/x86_64/images/Fedora-WSL-Base-45-1.4.x86_64.wsl|tar"
-    "fedora_45|Fedora 45|ARMV7|https://download.fedoraproject.org/pub/fedora/linux/releases/45/Container/aarch64/images/Fedora-WSL-Base-45-1.4.aarch64.wsl|tar"
     "alpine_3_25|Alpine Linux 3.25|ARM64|https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64/alpine-minirootfs-3.25.1-aarch64.tar.gz|gzip"
     "alpine_3_25|Alpine Linux 3.25|X86_64|https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/x86_64/alpine-minirootfs-3.25.1-x86_64.tar.gz|gzip"
     "alpine_3_25|Alpine Linux 3.25|ARMV7|https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/armv7/alpine-minirootfs-3.25.1-armv7.tar.gz|gzip"

@@ -21,18 +21,15 @@ val FedoraDistro = DistroDefinition(
     colorHex = 0xFF51A2DA,
     downloadUrls = mapOf(
         SystemArchitecture.ARM64 to "https://download.fedoraproject.org/pub/fedora/linux/releases/45/Container/aarch64/images/Fedora-WSL-Base-45-1.4.aarch64.wsl",
-        SystemArchitecture.X86_64 to "https://download.fedoraproject.org/pub/fedora/linux/releases/45/Container/x86_64/images/Fedora-WSL-Base-45-1.4.x86_64.wsl",
-        SystemArchitecture.ARMV7 to "https://download.fedoraproject.org/pub/fedora/linux/releases/45/Container/aarch64/images/Fedora-WSL-Base-45-1.4.aarch64.wsl"
+        SystemArchitecture.X86_64 to "https://download.fedoraproject.org/pub/fedora/linux/releases/45/Container/x86_64/images/Fedora-WSL-Base-45-1.4.x86_64.wsl"
     ),
     checksumUrls = mapOf(
         SystemArchitecture.ARM64 to "https://download.fedoraproject.org/pub/fedora/linux/releases/45/Container/aarch64/images/Fedora-Container-45-1.4-aarch64-CHECKSUM",
-        SystemArchitecture.X86_64 to "https://download.fedoraproject.org/pub/fedora/linux/releases/45/Container/x86_64/images/Fedora-Container-45-1.4-x86_64-CHECKSUM",
-        SystemArchitecture.ARMV7 to "https://download.fedoraproject.org/pub/fedora/linux/releases/45/Container/aarch64/images/Fedora-Container-45-1.4-aarch64-CHECKSUM"
+        SystemArchitecture.X86_64 to "https://download.fedoraproject.org/pub/fedora/linux/releases/45/Container/x86_64/images/Fedora-Container-45-1.4-x86_64-CHECKSUM"
     ),
     sha256Checksums = mapOf(
         SystemArchitecture.ARM64 to "9a25779562113c10ce8f480857217d52f6a386cee2301752d2a34a320e8fd35c",
-        SystemArchitecture.X86_64 to "d20e476140d4cb121b85b1ad2b8fd6bf9fc2750140a7212ad4051ae3c6bd1e23",
-        SystemArchitecture.ARMV7 to "9a25779562113c10ce8f480857217d52f6a386cee2301752d2a34a320e8fd35c"
+        SystemArchitecture.X86_64 to "d20e476140d4cb121b85b1ad2b8fd6bf9fc2750140a7212ad4051ae3c6bd1e23"
     ),
     firstLaunchScriptBuilder = { rootPassword, username, userPassword, _ ->
         "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; " +
